@@ -12,7 +12,7 @@ FetchContent_GetProperties(freertos)
 
 # check if the series name is supported 
 
-set(FreeRTOS_SUPPORTED_SERIES IMXRT10xx CACHE INTERNAL "supported series names for FreeRTOS")
+set(FreeRTOS_SUPPORTED_SERIES IMXRT10xx IMXS CACHE INTERNAL "supported series names for FreeRTOS")
 
 list(FIND FreeRTOS_SUPPORTED_SERIES ${TARGET_SERIES} TARGET_SERIES_NAME_INDEX)
 
@@ -33,7 +33,10 @@ endif()
 
 # set include directories for FreeRTOS
 list(APPEND FreeRTOS_INCLUDE_DIRS ${freertos_SOURCE_DIR}/include)
-list(APPEND FreeRTOS_INCLUDE_DIRS ${freertos_SOURCE_DIR}/portable/GCC/ARM_CM7/r0p1)
+if(NOT TARGET_SERIES STREQUAL "IMXS")
+    list(APPEND FreeRTOS_INCLUDE_DIRS ${freertos_SOURCE_DIR}/portable/GCC/ARM_CM7/r0p1)
+    # the IMXS (ARM920T) port lives in the target folder, see FreeRTOS_IMXS_sources.cmake
+endif()
 
 # source files and GCC options according to target vendor and series
 

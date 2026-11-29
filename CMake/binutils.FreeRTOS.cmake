@@ -52,7 +52,10 @@ macro(nf_add_platform_packages)
     cmake_parse_arguments(NFAPP "" "TARGET" "" ${ARGN})
 
     find_package(FreeRTOS REQUIRED QUIET)
-    find_package(CMSIS REQUIRED QUIET)
+    if(NOT TARGET_SERIES STREQUAL "IMXS")
+        # CMSIS core is Cortex-M only; ARMv4T series use a stub cmsis_gcc.h from the target
+        find_package(CMSIS REQUIRED QUIET)
+    endif()
     
     if(USE_FILESYSTEM_OPTION)
         find_package(FATFS REQUIRED QUIET)
