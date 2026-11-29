@@ -181,8 +181,8 @@ elseif(IS_DIRECTORY ${CMAKE_SOURCE_DIR}/targets/FreeRTOS/${TARGET_BOARD})
 
     message(STATUS "Support for target board '${TARGET_BOARD}' found in Community targets")
 
-    # class library modules: reuse the NXP set until a series-neutral base exists
-    nf_set_base_path_for_libraries_modules(${CMAKE_SOURCE_DIR}/targets/FreeRTOS/NXP/_nanoCLR)
+    # class library modules come from the board own _nanoCLR directory
+    nf_set_base_path_for_libraries_modules(${CMAKE_SOURCE_DIR}/targets/FreeRTOS/${TARGET_BOARD}/_nanoCLR)
 
     set(TARGET_BASE_LOCATION ${CMAKE_SOURCE_DIR}/targets/FreeRTOS/${TARGET_BOARD})
 

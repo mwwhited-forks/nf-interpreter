@@ -21,3 +21,5 @@ nf_setup_target_build(
     CLR_EXTRA_COMPILE_DEFINITIONS
         CPU_MC9328MXS
 )
+
+add_subdirectory(_nanoCLR)
