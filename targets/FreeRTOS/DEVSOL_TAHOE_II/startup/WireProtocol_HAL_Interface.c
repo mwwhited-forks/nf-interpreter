@@ -9,6 +9,8 @@
 #include <WireProtocol_HAL_Interface.h>
 #include "board_uart.h"
 
+volatile uint32_t g_wpRxCount, g_wpTxCount, g_wpTxMsgs;
+
 bool WP_Initialise()
 {
     BoardUart_Init(115200);
@@ -27,6 +29,7 @@ void WP_ReceiveBytes(uint8_t **ptr, uint32_t *size)
             vTaskDelay(1);
             return;
         }
+        g_wpRxCount++;
         **ptr = (uint8_t)c;
         (*ptr)++;
         (*size)--;
@@ -35,6 +38,7 @@ void WP_ReceiveBytes(uint8_t **ptr, uint32_t *size)
 
 uint8_t WP_TransmitMessage(WP_Message *message)
 {
+    g_wpTxMsgs++;
     const uint8_t *p = (const uint8_t *)&message->m_header;
     for (uint32_t i = 0; i < sizeof(message->m_header); i++)
     {

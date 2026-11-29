@@ -82,7 +82,7 @@ BlockStorageDevice Device_BlockStorage;
 #define FLASH16(a) (*(volatile uint16_t *)(a))
 
 // ---- cache maintenance (ARM920T, by set/way) ----
-__attribute__((section(".ramfunc"), noinline)) static void prvCleanInvalidateCaches(void)
+__attribute__((section(".ramfunc"), noinline, unused)) static void prvCleanInvalidateCaches(void)
 {
     for (uint32_t seg = 0; seg < 8; seg++)
     {
@@ -97,19 +97,19 @@ __attribute__((section(".ramfunc"), noinline)) static void prvCleanInvalidateCac
     __asm volatile("mcr p15, 0, %0, c7, c5, 0" ::"r"(z));  // invalidate I-cache
 }
 
-__attribute__((section(".ramfunc"), noinline)) static uint32_t prvIrqOff(void)
+__attribute__((section(".ramfunc"), noinline, unused)) static uint32_t prvIrqOff(void)
 {
     uint32_t old, tmp;
     __asm volatile("mrs %0, cpsr\n\torr %1, %0, #0xC0\n\tmsr cpsr_c, %1" : "=r"(old), "=r"(tmp)::"memory");
     return old;
 }
 
-__attribute__((section(".ramfunc"), noinline)) static void prvIrqRestore(uint32_t old)
+__attribute__((section(".ramfunc"), noinline, unused)) static void prvIrqRestore(uint32_t old)
 {
     __asm volatile("msr cpsr_c, %0" ::"r"(old) : "memory");
 }
 
-__attribute__((section(".ramfunc"), noinline)) static uint16_t prvWaitReady(uint32_t addr)
+__attribute__((section(".ramfunc"), noinline, unused)) static uint16_t prvWaitReady(uint32_t addr)
 {
     uint16_t sr;
     FLASH16(addr) = CMD_READ_STATUS;
@@ -120,7 +120,7 @@ __attribute__((section(".ramfunc"), noinline)) static uint16_t prvWaitReady(uint
     return sr;
 }
 
-__attribute__((section(".ramfunc"), noinline)) static bool prvProgramWord(uint32_t addr, uint16_t value)
+__attribute__((section(".ramfunc"), noinline, unused)) static bool prvProgramWord(uint32_t addr, uint16_t value)
 {
     FLASH16(addr) = CMD_CLEAR_STATUS;
     FLASH16(addr) = CMD_PROGRAM;
@@ -131,7 +131,7 @@ __attribute__((section(".ramfunc"), noinline)) static bool prvProgramWord(uint32
     return (sr & (SR_PROG_E | SR_VPP_E | SR_LOCK_E)) == 0;
 }
 
-__attribute__((section(".ramfunc"), noinline)) static bool prvEraseBlock(uint32_t blockAddr)
+__attribute__((section(".ramfunc"), noinline, unused)) static bool prvEraseBlock(uint32_t blockAddr)
 {
     FLASH16(blockAddr) = CMD_CLEAR_STATUS;
     FLASH16(blockAddr) = CMD_LOCK_SETUP; // unlock the block (blocks power up locked)
@@ -147,7 +147,7 @@ __attribute__((section(".ramfunc"), noinline)) static bool prvEraseBlock(uint32_
 }
 
 // Program unlock: blocks power up locked, so unlock the block before the first program in it.
-__attribute__((section(".ramfunc"), noinline)) static void prvUnlockBlock(uint32_t blockAddr)
+__attribute__((section(".ramfunc"), noinline, unused)) static void prvUnlockBlock(uint32_t blockAddr)
 {
     FLASH16(blockAddr) = CMD_CLEAR_STATUS;
     FLASH16(blockAddr) = CMD_LOCK_SETUP;
@@ -158,11 +158,26 @@ __attribute__((section(".ramfunc"), noinline)) static void prvUnlockBlock(uint32
 }
 
 // ---- CFI ----
-static uint16_t prvCfi(uint32_t wordIndex)
+__attribute__((unused)) static uint16_t prvCfi(uint32_t wordIndex)
 {
     return FLASH16(FLASH_BASE + wordIndex * 2u) & 0xFFu;
 }
 
+#ifndef NETMICRO_FLASH_PROBE
+// Probing writes the CFI query command to the flash. Off by default (hardware-safety rules: the first
+// flash access needs approval); a fixed geometry is used instead. Build with -DNETMICRO_FLASH_PROBE to enable.
+static bool prvReadGeometry(void)
+{
+    s_regions[0].Attributes = 0;
+    s_regions[0].Start = FLASH_BASE;
+    s_regions[0].NumBlocks = 64;
+    s_regions[0].BytesPerBlock = 0x10000;
+    s_regions[0].NumBlockRanges = 0;
+    s_regions[0].BlockRanges = s_ranges[0];
+    s_deviceInfo.NumRegions = 1;
+    return true;
+}
+#else
 static bool prvReadGeometry(void)
 {
     bool ok = false;
@@ -195,6 +210,7 @@ static bool prvReadGeometry(void)
     prvIrqRestore(old);
     return ok;
 }
+#endif
 
 static void prvBuildRanges(void)
 {
@@ -266,6 +282,10 @@ bool Intel28F_Write(
     unsigned char *buffer,
     bool readModifyWrite)
 {
+#ifndef NETMICRO_FLASH_PROBE
+    (void)context; (void)startAddress; (void)numBytes; (void)buffer; (void)readModifyWrite;
+    return false; // flash writes disabled until backup and recovery are proven
+#else
     (void)context;
     (void)readModifyWrite; // NOR: programming can only clear bits, the caller erases first
     bool ok = true;
@@ -299,6 +319,7 @@ bool Intel28F_Write(
     prvCleanInvalidateCaches();
     prvIrqRestore(old);
     return ok;
+#endif
 }
 
 bool Intel28F_IsBlockErased(void *context, ByteAddress blockStartAddress, unsigned int length)
@@ -317,12 +338,17 @@ bool Intel28F_IsBlockErased(void *context, ByteAddress blockStartAddress, unsign
 
 bool Intel28F_EraseBlock(void *context, ByteAddress address)
 {
+#ifndef NETMICRO_FLASH_PROBE
+    (void)context; (void)address;
+    return false;
+#else
     (void)context;
     uint32_t old = prvIrqOff();
     bool ok = prvEraseBlock(address);
     prvCleanInvalidateCaches();
     prvIrqRestore(old);
     return ok;
+#endif
 }
 
 void Intel28F_SetPowerState(void *context, unsigned int state)
