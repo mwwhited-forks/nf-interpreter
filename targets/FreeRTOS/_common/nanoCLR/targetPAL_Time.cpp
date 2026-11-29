@@ -68,7 +68,14 @@ void Time_SetCompare ( uint64_t compareValueTicks )
 
             // no need to stop the timer even if it's running because the API does it anyway
             // need to convert from nF ticks to milliseconds and then to FreeRTOS sys ticks to load the timer
-            xTimerChangePeriod(nextEventTimer, compareValueTicks, 0);
+            // compareValueTicks is now in 100 ns units: convert to FreeRTOS ticks (at least 1)
+            compareValueTicks = (compareValueTicks * configTICK_RATE_HZ) / 10000000ULL;
+            if (compareValueTicks == 0)
+            {
+                compareValueTicks = 1;
+            }
+
+            xTimerChangePeriod(nextEventTimer, (TickType_t)compareValueTicks, 0);
         }
     }
 }
