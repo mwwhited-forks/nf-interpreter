@@ -10,6 +10,7 @@
 #include "board_uart.h"
 
 volatile uint32_t g_wpRxCount, g_wpTxCount, g_wpTxMsgs;
+volatile uint8_t g_wpRxLog[128];
 
 bool WP_Initialise()
 {
@@ -29,6 +30,7 @@ void WP_ReceiveBytes(uint8_t **ptr, uint32_t *size)
             vTaskDelay(1);
             return;
         }
+        g_wpRxLog[g_wpRxCount & 127] = (uint8_t)c;
         g_wpRxCount++;
         **ptr = (uint8_t)c;
         (*ptr)++;
