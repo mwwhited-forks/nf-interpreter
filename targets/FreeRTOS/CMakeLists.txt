@@ -176,6 +176,18 @@ elseif(IS_DIRECTORY ${CMAKE_SOURCE_DIR}/targets/FreeRTOS/ST/${TARGET_BOARD})
     # add TARGET board directory
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/ST/${TARGET_BOARD})
 
+# ARMv4T boards that live directly under targets/FreeRTOS/<BOARD> (no vendor folder)
+elseif(IS_DIRECTORY ${CMAKE_SOURCE_DIR}/targets/FreeRTOS/${TARGET_BOARD})
+
+    message(STATUS "Support for target board '${TARGET_BOARD}' found in Community targets")
+
+    # class library modules: reuse the NXP set until a series-neutral base exists
+    nf_set_base_path_for_libraries_modules(${CMAKE_SOURCE_DIR}/targets/FreeRTOS/NXP/_nanoCLR)
+
+    set(TARGET_BASE_LOCATION ${CMAKE_SOURCE_DIR}/targets/FreeRTOS/${TARGET_BOARD})
+
+    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/${TARGET_BOARD})
+
 else()
 
     # try to find NXP board in the Community targets folder

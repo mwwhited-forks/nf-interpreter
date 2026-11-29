@@ -1,0 +1,22 @@
+//
+// Copyright (c) .NET Foundation and Contributors
+// See LICENSE file in the project root for full license information.
+//
+
+#ifndef TARGET_COMMON_H
+#define TARGET_COMMON_H
+
+// SDRAM (physical). The first MB is left for vectors and the MMU table, see docs in the NetMicro repo.
+#define RAM1_MEMORY_StartAddress ((uint32_t)0x08000000)
+#define RAM1_MEMORY_Size         ((uint32_t)0x00800000)
+
+// NOR flash
+#define FLASH1_MEMORY_StartAddress ((uint32_t)0x10000000)
+#define FLASH1_MEMORY_Size         ((uint32_t)0x00400000)
+
+#define TARGETNAMESTRING   "DEVSOL_TAHOE_II"
+#define PLATFORMNAMESTRING "IMXS"
+
+#define PLATFORM_HAS_RNG FALSE
+
+#endif // TARGET_COMMON_H

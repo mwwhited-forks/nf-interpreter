@@ -1,0 +1,23 @@
+#
+# Copyright (c) .NET Foundation and Contributors
+# See LICENSE file in the project root for full license information.
+#
+
+include(binutils.common)
+include(binutils.FreeRTOS)
+
+nf_setup_target_build(
+    HAS_NANOBOOTER
+
+    BOOTER_LINKER_FILE
+        IMXS
+
+    CLR_LINKER_FILE
+        IMXS
+
+    BOOTER_EXTRA_COMPILE_DEFINITIONS
+        CPU_MC9328MXS
+
+    CLR_EXTRA_COMPILE_DEFINITIONS
+        CPU_MC9328MXS
+)
