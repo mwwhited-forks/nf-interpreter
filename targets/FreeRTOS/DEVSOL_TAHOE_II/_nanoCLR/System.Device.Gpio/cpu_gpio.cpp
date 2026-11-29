@@ -9,6 +9,8 @@
 #define GPIO_BASE       0x0021C000UL
 #define GPIO_PORT_SIZE  0x100UL
 #define GPIO_DDIR       0x00
+#define GPIO_OCR1       0x04
+#define GPIO_OCR2       0x08
 #define GPIO_DR         0x1C
 #define GPIO_GIUS       0x20
 #define GPIO_SSR        0x24
@@ -115,6 +117,8 @@ bool CPU_GPIO_EnableOutputPin(GPIO_PIN pinNumber, GpioPinValue InitialState, Pin
     {
         return false;
     }
+    // output source = data register (OCR 0b11, two bits per pin: OCR1 pins 0-15, OCR2 pins 16-31)
+    *Reg(pinNumber, ((pinNumber & 31) < 16) ? GPIO_OCR1 : GPIO_OCR2) |= 3u << (((pinNumber & 15)) * 2);
     CPU_GPIO_SetPinState(pinNumber, InitialState);
     *Reg(pinNumber, GPIO_GIUS) |= Bit(pinNumber);
     *Reg(pinNumber, GPIO_DDIR) |= Bit(pinNumber);
