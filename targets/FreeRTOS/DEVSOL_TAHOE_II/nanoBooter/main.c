@@ -1,10 +1,12 @@
 //
 // Copyright (c) NetMicro contributors. MIT licence.
-// Placeholder entry point for the Tahoe-II nanoBooter image. Real startup lands in later phases.
+// Tahoe-II nanoBooter entry point (placeholder: brings up the UART and parks).
 //
+#include "board_uart.h"
 
 int main(void)
 {
+    BoardUart_Init(115200);
     for (;;)
     {
     }

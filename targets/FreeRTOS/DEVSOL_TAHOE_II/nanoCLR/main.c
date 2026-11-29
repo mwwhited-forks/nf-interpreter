@@ -1,11 +1,26 @@
 //
 // Copyright (c) NetMicro contributors. MIT licence.
-// Placeholder entry point for the Tahoe-II nanoCLR image. Real startup lands in later phases.
+// Tahoe-II nanoCLR entry point: UART wire protocol receiver and the CLR startup thread.
 //
+#include "FreeRTOS.h"
+#include "task.h"
+#include <nanoHAL_v2.h>
+#include <WireProtocol_ReceiverThread.h>
+#include <nanoCLR_Application.h>
+#include "CLR_Startup_Thread.h"
+#include "board_uart.h"
 
 int main(void)
 {
+    BoardUart_Init(115200);
+
+    xTaskCreate(ReceiverThread, "ReceiverThread", 2048, NULL, configMAX_PRIORITIES - 1, NULL);
+    xTaskCreate(CLRStartupThread, "CLRStartupThread", 8192, NULL, configMAX_PRIORITIES - 2, NULL);
+
+    vTaskStartScheduler();
+
     for (;;)
     {
     }
+    return 0;
 }

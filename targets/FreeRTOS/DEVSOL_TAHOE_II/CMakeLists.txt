@@ -6,6 +6,9 @@
 include(binutils.common)
 include(binutils.FreeRTOS)
 
+# board HAL layer: must be added before nf_setup_target_build consumes its source lists
+add_subdirectory(_nanoCLR)
+
 nf_setup_target_build(
     HAS_NANOBOOTER
 
@@ -22,4 +25,3 @@ nf_setup_target_build(
         CPU_MC9328MXS
 )
 
-add_subdirectory(_nanoCLR)

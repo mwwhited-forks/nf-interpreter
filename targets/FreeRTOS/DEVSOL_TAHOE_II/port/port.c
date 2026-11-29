@@ -166,3 +166,11 @@ void vPortExitCritical(void)
         }
     }
 }
+
+/* Non-zero when executing in IRQ mode (CPSR mode bits 0x12). */
+BaseType_t xPortIsInsideInterrupt(void)
+{
+    uint32_t ulCpsr;
+    __asm volatile("mrs %0, cpsr" : "=r"(ulCpsr));
+    return ((ulCpsr & 0x1F) == 0x12) ? 1 : 0;
+}
