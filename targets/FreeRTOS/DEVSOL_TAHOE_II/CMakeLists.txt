@@ -23,5 +23,6 @@ nf_setup_target_build(
 
     CLR_EXTRA_COMPILE_DEFINITIONS
         CPU_MC9328MXS
+        NETMICRO_RAM_DEPLOY # bench build: SDRAM-resident image with RAM-backed deployment storage
 )
 
