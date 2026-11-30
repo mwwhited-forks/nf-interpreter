@@ -69,6 +69,11 @@
 #ifndef COLD_SKIP_SDRAM
 #define COLD_SKIP_SDRAM 0
 #endif
+/* Set to 1 to program the PLL registers but skip the PLL restart and lock wait (RAM bench test: restarting the
+ * PLLs stops HCLK for a moment, which corrupts the SDRAM that the test code is running from). */
+#ifndef COLD_SKIP_PLL_RESTART
+#define COLD_SKIP_PLL_RESTART 0
+#endif
 /* Set to 1 to branch to the nanoCLR reset entry (0x10020000) instead of calling main(). */
 #ifndef COLD_JUMP_TO_CLR
 #define COLD_JUMP_TO_CLR 0
@@ -136,6 +141,7 @@ _start:
     ldr   r1, =VAL_PCDR
     str   r1, [r4, #CRM_PCDR]
 
+#if !COLD_SKIP_PLL_RESTART
     ldr   r1, =VAL_CSCR | CSCR_SPLL_RESTART | CSCR_MPLL_RESTART
     str   r1, [r4, #CRM_CSCR]       /* restart bits self-clear after 1-2 CLK32 cycles */
 
@@ -158,6 +164,7 @@ _start:
 4:  ldr   r2, =0x1000               /* settle: let the dividers and HCLK stabilise */
 5:  subs  r2, r2, #1
     bne   5b
+#endif
 
     /* ---------------- EIM: chip select 0 (boot flash) and CS3 pin mux ---------------- */
     ldr   r0, =SYS_FMCR
