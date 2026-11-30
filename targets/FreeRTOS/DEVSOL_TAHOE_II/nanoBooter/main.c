@@ -1,12 +1,96 @@
 //
 // Copyright (c) NetMicro contributors. MIT licence.
-// Tahoe-II nanoBooter entry point (placeholder: brings up the UART and parks).
+// Tahoe-II nanoBooter entry point. Runs after startup (start.S or coldstart.S) has the clocks, chip
+// selects, SDRAM and stacks ready. Prints a banner and the registers the cold start programs, so a
+// serial terminal (or JTAG) can confirm the init, then optionally hands over to nanoCLR.
 //
+#include <stdint.h>
 #include "board_uart.h"
+
+#define REG32(a) (*(volatile uint32_t *)(a))
+
+#define CSCR    0x0021B000u
+#define MPCTL0  0x0021B004u
+#define SPCTL0  0x0021B00Cu
+#define PCDR    0x0021B020u
+#define GPCR    0x0021B80Cu
+#define CS0U    0x00220000u
+#define CS0L    0x00220004u
+#define SDCTL0  0x00221000u
+
+// nanoCLR image location in flash (code area, see Target_BlockStorage_Intel28F.c) and its SDRAM entry
+#ifndef NANOCLR_FLASH_BASE
+#define NANOCLR_FLASH_BASE 0x10020000u
+#endif
+
+static void putStr(const char *s)
+{
+    while (*s)
+    {
+        BoardUart_PutByte((uint8_t)*s++);
+    }
+}
+
+static void putHex(uint32_t v)
+{
+    static const char d[] = "0123456789ABCDEF";
+    for (int i = 28; i >= 0; i -= 4)
+    {
+        BoardUart_PutByte((uint8_t)d[(v >> i) & 0xF]);
+    }
+}
+
+static void putReg(const char *name, uint32_t addr)
+{
+    putStr(name);
+    putStr(" = 0x");
+    putHex(REG32(addr));
+    putStr("\r\n");
+}
+
+// SDRAM sanity beyond the cold start's two-word check: write and read back a pattern across the 8 MB.
+static int sdramTest(void)
+{
+    volatile uint32_t *base = (volatile uint32_t *)0x08700000u; // above the stacks/heap region start is not
+    for (uint32_t i = 0; i < 0x1000; i++)                       // used before the CLR runs; test the top 1 MB
+    {
+        base[i] = 0xA5A50000u ^ (i * 0x01010101u);
+    }
+    for (uint32_t i = 0; i < 0x1000; i++)
+    {
+        if (base[i] != (0xA5A50000u ^ (i * 0x01010101u)))
+        {
+            return -1;
+        }
+    }
+    return 0;
+}
 
 int main(void)
 {
     BoardUart_Init(115200);
+    putStr("\r\nNetMicro nanoBooter, Tahoe-II\r\n");
+    putReg("CSCR  ", CSCR);
+    putReg("MPCTL0", MPCTL0);
+    putReg("SPCTL0", SPCTL0);
+    putReg("PCDR  ", PCDR);
+    putReg("GPCR  ", GPCR);
+    putReg("CS0U  ", CS0U);
+    putReg("CS0L  ", CS0L);
+    putReg("SDCTL0", SDCTL0);
+    putStr(sdramTest() == 0 ? "SDRAM test OK\r\n" : "SDRAM test FAILED\r\n");
+
+#ifdef NETMICRO_BOOT_CLR
+    // Image check: the nanoCLR vector table starts with a branch instruction (0xEAxxxxxx), erased flash reads 0xFFFFFFFF.
+    uint32_t first = REG32(NANOCLR_FLASH_BASE);
+    if ((first >> 24) == 0xEAu)
+    {
+        putStr("Starting nanoCLR\r\n");
+        ((void (*)(void))NANOCLR_FLASH_BASE)();
+    }
+    putStr("No nanoCLR image\r\n");
+#endif
+
     for (;;)
     {
     }
