@@ -29,6 +29,7 @@
     .equ  CRM_PCDR,      0x20
     .equ  SYS_FMCR,      0x0021B808       /* Function Multiplexing Control */
     .equ  SYS_GPCR,      0x0021B80C       /* Global Peripheral Control */
+    .equ  EIM_CS0U,      0x00220000
     .equ  EIM_CS0L,      0x00220004       /* Chip Select 0 Lower (CS0U left at reset value 0x3E00) */
     .equ  SDRAMC_SDCTL0, 0x00221000
     .equ  SDRAM_BASE,    0x08000000
@@ -47,6 +48,7 @@
     .equ  CSCR_SPLL_RESTART, (1 << 22)
     .equ  CSCR_MPLL_RESTART, (1 << 21)
     .equ  VAL_FMCR,      0x00000001       /* SDCS1_SEL=0 (pin is CS3), SDCS0_SEL=1 */
+    .equ  VAL_CS0U,      0x00000700       /* stock bootloader's value; the reset value 0x3E00 is 62 wait states */
     .equ  VAL_CS0L_RW,   0x00000C01       /* EBC=1 DSZ=100 (16 bit on D[31:16]) WP=0 CSEN=1 */
     .equ  VAL_CS0L_WP,   0x00000C11       /* same with WP=1: what the stock bootloader leaves */
     .equ  VAL_SD_PRE,    0x91090300
@@ -186,6 +188,9 @@ clocks_done:
     /* ---------------- EIM: chip select 0 (boot flash) and CS3 pin mux ---------------- */
     ldr   r0, =SYS_FMCR
     ldr   r1, =VAL_FMCR
+    str   r1, [r0]
+    ldr   r0, =EIM_CS0U
+    ldr   r1, =VAL_CS0U
     str   r1, [r0]
     ldr   r0, =EIM_CS0L
 #if COLD_CS0_WRITE_PROTECT
