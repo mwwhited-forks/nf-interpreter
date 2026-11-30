@@ -1,0 +1,22 @@
+//
+// Copyright (c) .NET Foundation and Contributors
+// See LICENSE file in the project root for full license information.
+//
+
+#ifndef TARGET_COMMON_H
+#define TARGET_COMMON_H
+
+// SRAM (physical, 0x00200000; aliased to 0 by the remap, whose first 0x40 bytes hold the vectors)
+#define RAM1_MEMORY_StartAddress ((uint32_t)0x00200000)
+#define RAM1_MEMORY_Size         ((uint32_t)0x00020000)
+
+// internal flash (two 256 KB banks)
+#define FLASH1_MEMORY_StartAddress ((uint32_t)0x00100000)
+#define FLASH1_MEMORY_Size         ((uint32_t)0x00080000)
+
+#define TARGETNAMESTRING   "NETDUINO_MINI"
+#define PLATFORMNAMESTRING "AT91SAM7X"
+
+#define PLATFORM_HAS_RNG FALSE
+
+#endif // TARGET_COMMON_H

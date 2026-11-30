@@ -1,0 +1,18 @@
+# defconfig for NETDUINO_MINI: smallest practical feature set (128 KB SRAM)
+# Native assemblies: mscorlib (always), nanoFramework.Runtime.Events (implied by GPIO), System.Device.Gpio.
+# No networking, graphics, file system, math, resource manager or collections.
+
+CONFIG_API_SYSTEM_DEVICE_GPIO=y
+CONFIG_API_SYSTEM_MATH=n
+# CONFIG_NF_BUILD_RTM is not set
+CONFIG_NF_FEATURE_DEBUGGER=y
+CONFIG_NF_FEATURE_HAS_CONFIG_BLOCK=y
+# CONFIG_NF_FEATURE_HAS_SDCARD is not set
+# CONFIG_NF_FEATURE_RTC is not set
+# CONFIG_NF_FEATURE_WATCHDOG is not set
+# CONFIG_NF_FEATURE_USE_RNG is not set
+# CONFIG_NF_TARGET_HAS_NANOBOOTER is not set
+CONFIG_NF_SECURITY_MBEDTLS=n
+CONFIG_RTOS_FREERTOS=y
+CONFIG_TARGET_BOARD="NETDUINO_MINI"
+CONFIG_TARGET_SERIES="AT91SAM7X"

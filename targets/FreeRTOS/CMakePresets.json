@@ -2,6 +2,7 @@
     "version": 4,
     "include": [
         "NXP/NXP_MIMXRT1060_EVK/CMakePresets.json",
-        "DEVSOL_TAHOE_II/CMakePresets.json"
+        "DEVSOL_TAHOE_II/CMakePresets.json",
+        "NETDUINO_MINI/CMakePresets.json"
     ]
 }

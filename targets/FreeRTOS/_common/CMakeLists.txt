@@ -13,7 +13,7 @@ configure_file(${CMAKE_SOURCE_DIR}/CMake/FreeRTOS_target_os.h.in
 
 # append common source files
 # hardfault.c handles Cortex-M fault frames; ARMv4T has its own abort vectors
-if(NOT "${TARGET_BOARD}" STREQUAL "DEVSOL_TAHOE_II")
+if(NOT "${TARGET_BOARD}" STREQUAL "DEVSOL_TAHOE_II" AND NOT "${TARGET_BOARD}" STREQUAL "NETDUINO_MINI")
     list(APPEND TARGET_FREERTOS_COMMON_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/hardfault.c)
 endif()
 list(APPEND TARGET_FREERTOS_COMMON_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/platform_heap.c)

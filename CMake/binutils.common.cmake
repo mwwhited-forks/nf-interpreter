@@ -464,7 +464,13 @@ macro(nf_include_libraries_in_build target)
         endif()
 
         # this one has to be at the very end of the list to keep the linker happy
-        set_property(TARGET ${target} APPEND_STRING PROPERTY LINK_FLAGS " -Wl,--whole-archive -lgcc -Wl,--no-whole-archive ")
+        if("${TARGET_SERIES}" STREQUAL "AT91SAM7X")
+            # ARMv4T: whole-archive libgcc would pull in ARMv7-only members (_sync_dmb) and flip the output arch to v7,
+            # which makes ld emit BLX (undefined on ARM7TDMI). Link only the members that are needed.
+            target_link_libraries(${target} gcc)
+        else()
+            set_property(TARGET ${target} APPEND_STRING PROPERTY LINK_FLAGS " -Wl,--whole-archive -lgcc -Wl,--no-whole-archive ")
+        endif()
 
     endif()
 
