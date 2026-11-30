@@ -13,7 +13,6 @@
 static const CLR_RT_MethodHandler method_lookup[] =
 {
     NULL,
-    NULL,
     Library_NetMicro_Tahoe_Display_NetMicro_Tahoe_Display_Display::Fill___STATIC__VOID__I4__I4__I4__I4__U2,
     Library_NetMicro_Tahoe_Display_NetMicro_Tahoe_Display_Display::DrawRect___STATIC__VOID__I4__I4__I4__I4__U2,
     Library_NetMicro_Tahoe_Display_NetMicro_Tahoe_Display_Display::DrawText___STATIC__I4__I4__I4__STRING__U2,
