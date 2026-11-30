@@ -9,12 +9,21 @@ include(binutils.FreeRTOS)
 # board HAL layer: must be added before nf_setup_target_build consumes its source lists
 add_subdirectory(_nanoCLR)
 
+# NetMicro.Tahoe.Display interop assembly (LCD drawing API), see _nanoCLR/NetMicro.Tahoe.Display
+set(API_NetMicro.Tahoe.Display ON CACHE INTERNAL "NetMicro.Tahoe.Display")
 # NetMicro.Tahoe.Touch interop assembly (TSC2046 on the shared SPI1 bus), see _nanoCLR/NetMicro.Tahoe.Touch
 set(API_NetMicro.Tahoe.Touch ON CACHE INTERNAL "NetMicro.Tahoe.Touch")
 
 # lwIP sources (fetched like the NXP targets do) when System.Net is enabled
 if(USE_NETWORKING_OPTION)
     nf_add_lwip_library()
+endif()
+
+# TAHOE_RAM_DEPLOY=ON: deployment/config in SDRAM (bench builds that must not touch flash). Default OFF: Intel 28F flash.
+option(TAHOE_RAM_DEPLOY "Tahoe-II deployment storage in SDRAM instead of flash" OFF)
+set(TAHOE_RAM_DEPLOY_DEF "")
+if(TAHOE_RAM_DEPLOY)
+    set(TAHOE_RAM_DEPLOY_DEF NETMICRO_RAM_DEPLOY)
 endif()
 
 nf_setup_target_build(
@@ -31,6 +40,6 @@ nf_setup_target_build(
 
     CLR_EXTRA_COMPILE_DEFINITIONS
         CPU_MC9328MXS
-        NETMICRO_RAM_DEPLOY # bench build: SDRAM-resident image with RAM-backed deployment storage
+        ${TAHOE_RAM_DEPLOY_DEF}
 )
 
