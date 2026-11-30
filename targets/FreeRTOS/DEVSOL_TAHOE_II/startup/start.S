@@ -37,6 +37,20 @@ _start:
     ldr   r1, =0x00223014           /* AITC INTENABLEL */
     str   r0, [r1]
 
+    /* Flash-linked image: the cold-start bootloader leaves caches off, which makes flash code and the byte-wise libc
+     * loops very slow (CLR startup took ~1 min). The ARM920T I-cache works with the MMU off, so enable it here. */
+    ldr   r0, =_vectors
+    ldr   r1, =0x10000000
+    cmp   r0, r1
+    bcc   5f
+    mov   r0, #0
+    mcr   p15, 0, r0, c7, c5, 0     /* invalidate I-cache */
+    mrc   p15, 0, r0, c1, c0, 0
+    orr   r0, r0, #0x1000           /* I bit */
+    mcr   p15, 0, r0, c1, c0, 0
+    nop
+    nop
+5:
     /* .data: copy from load address when it differs from the run address */
     ldr   r0, =_sidata
     ldr   r1, =_sdata
