@@ -31,8 +31,55 @@ void BoardUart_Init(uint32_t baud)
     UCR1 = 5; // UARTCLKEN + UARTEN
 }
 
+// Interrupt-driven receive (NetMicro, MIT; settings from the NETMF 4.3.1 Meridian USART driver, Apache-2.0):
+// UART1 RX is AITC 30, RXTL=1, UCR1.RRDYEN (bit 9). The ISR drains the FIFO into a ring buffer.
+#define RX_IRQ     30u
+#define RX_RING    1024u
+static volatile uint8_t s_ring[RX_RING];
+static volatile uint32_t s_head, s_tail;
+static volatile uint8_t s_irq;
+volatile uint32_t g_uartRxOverflow;
+
+extern void vPortRegisterIrq(uint32_t ulNumber, void (*pxHandler)(void));
+
+static void RxIsr(void)
+{
+    uint32_t v;
+    while ((v = URXD) & (1u << 15))
+    {
+        uint32_t n = (s_head + 1) & (RX_RING - 1);
+        if (n == s_tail)
+        {
+            g_uartRxOverflow++;
+        }
+        else
+        {
+            s_ring[s_head] = (uint8_t)v;
+            s_head = n;
+        }
+    }
+}
+
+void BoardUart_EnableRxIrq(void)
+{
+    UFCR = (UFCR & ~0x3Fu) | 1u;
+    s_irq = 1;
+    vPortRegisterIrq(RX_IRQ, RxIsr);
+    UCR1 |= (1u << 9);
+}
+
 int BoardUart_TryGetByte(void)
 {
+    if (s_irq)
+    {
+        if (s_tail == s_head)
+        {
+            return -1;
+        }
+        uint8_t b = s_ring[s_tail];
+        s_tail = (s_tail + 1) & (RX_RING - 1);
+        return b;
+    }
     uint32_t v = URXD;
     if (v & (1u << 15))
     {

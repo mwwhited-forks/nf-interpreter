@@ -15,6 +15,7 @@ volatile uint8_t g_wpRxLog[128];
 bool WP_Initialise()
 {
     BoardUart_Init(115200);
+    BoardUart_EnableRxIrq();
     return true;
 }
 

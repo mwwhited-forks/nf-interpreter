@@ -6,6 +6,7 @@
 extern "C" {
 #endif
 void BoardUart_Init(uint32_t baud);
+void BoardUart_EnableRxIrq(void);    // after the RTOS port is up; RX then fills a 1 KB ring
 int BoardUart_TryGetByte(void);      // -1 when no byte is waiting
 void BoardUart_PutByte(uint8_t b);   // blocks until the transmitter has room
 #ifdef __cplusplus
