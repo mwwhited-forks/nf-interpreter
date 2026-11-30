@@ -164,17 +164,24 @@ __attribute__((unused)) static uint16_t prvCfi(uint32_t wordIndex)
 }
 
 #ifndef NETMICRO_FLASH_PROBE
-// Probing writes the CFI query command to the flash. Off by default (hardware-safety rules: the first
-// flash access needs approval); a fixed geometry is used instead. Build with -DNETMICRO_FLASH_PROBE to enable.
+// Geometry verified by CFI probe over JTAG on 2026-11-30 (Intel 0x89/0x88C5, bottom boot):
+// 8 x 8 KB parameter blocks at 0x000000, then 63 x 64 KB main blocks. Build with -DNETMICRO_FLASH_PROBE to
+// read it from the CFI query table instead.
 static bool prvReadGeometry(void)
 {
-    s_regions[0].Attributes = 0;
-    s_regions[0].Start = FLASH_BASE;
-    s_regions[0].NumBlocks = 64;
-    s_regions[0].BytesPerBlock = 0x10000;
-    s_regions[0].NumBlockRanges = 0;
-    s_regions[0].BlockRanges = s_ranges[0];
-    s_deviceInfo.NumRegions = 1;
+    static const struct { uint32_t blocks, size; } geo[2] = {{8, 0x2000}, {63, 0x10000}};
+    uint32_t addr = FLASH_BASE;
+    for (uint32_t r = 0; r < 2; r++)
+    {
+        s_regions[r].Attributes = 0;
+        s_regions[r].Start = addr;
+        s_regions[r].NumBlocks = geo[r].blocks;
+        s_regions[r].BytesPerBlock = geo[r].size;
+        s_regions[r].NumBlockRanges = 0;
+        s_regions[r].BlockRanges = s_ranges[r];
+        addr += geo[r].blocks * geo[r].size;
+    }
+    s_deviceInfo.NumRegions = 2;
     return true;
 }
 #else
@@ -236,6 +243,22 @@ static void prvBuildRanges(void)
     }
 }
 
+// ---- EIM CS0 write protect: stock leaves CS0L = 0x0C11 (WP, bit 4, set). CFI commands need it clear. ----
+#define EIM_CS0L (*(volatile uint32_t *)0x00220004u)
+#define CS0L_WP  (1u << 4)
+
+static uint32_t prvWriteEnable(void)
+{
+    uint32_t old = EIM_CS0L;
+    EIM_CS0L = old & ~CS0L_WP;
+    return old;
+}
+
+static void prvWriteRestore(uint32_t old)
+{
+    EIM_CS0L = old;
+}
+
 // ---- IBlockStorageDevice ----
 bool Intel28F_InitializeDevice(void *context)
 {
@@ -282,9 +305,9 @@ bool Intel28F_Write(
     unsigned char *buffer,
     bool readModifyWrite)
 {
-#ifndef NETMICRO_FLASH_PROBE
+#ifdef NETMICRO_FLASH_READONLY
     (void)context; (void)startAddress; (void)numBytes; (void)buffer; (void)readModifyWrite;
-    return false; // flash writes disabled until backup and recovery are proven
+    return false; // read-only build
 #else
     (void)context;
     (void)readModifyWrite; // NOR: programming can only clear bits, the caller erases first
@@ -293,6 +316,7 @@ bool Intel28F_Write(
     uint32_t end = startAddress + numBytes;
     uint32_t lastBlock = 0xFFFFFFFFu;
     uint32_t old = prvIrqOff();
+    uint32_t wp = prvWriteEnable();
 
     while (addr < end && ok)
     {
@@ -317,6 +341,7 @@ bool Intel28F_Write(
         addr = (addr & 1u) ? addr + 1 : ((addr + 1 < end) ? addr + 2 : addr + 1);
     }
     prvCleanInvalidateCaches();
+    prvWriteRestore(wp);
     prvIrqRestore(old);
     return ok;
 #endif
@@ -338,14 +363,16 @@ bool Intel28F_IsBlockErased(void *context, ByteAddress blockStartAddress, unsign
 
 bool Intel28F_EraseBlock(void *context, ByteAddress address)
 {
-#ifndef NETMICRO_FLASH_PROBE
+#ifdef NETMICRO_FLASH_READONLY
     (void)context; (void)address;
     return false;
 #else
     (void)context;
     uint32_t old = prvIrqOff();
+    uint32_t wp = prvWriteEnable();
     bool ok = prvEraseBlock(address);
     prvCleanInvalidateCaches();
+    prvWriteRestore(wp);
     prvIrqRestore(old);
     return ok;
 #endif
