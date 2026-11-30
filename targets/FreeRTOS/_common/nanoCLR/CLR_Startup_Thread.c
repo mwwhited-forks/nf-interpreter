@@ -20,6 +20,14 @@ void CLRStartupThread(void *argument)
 
     clrSettings.MaxContextSwitches = 50;
     clrSettings.WaitForDebugger = false;
+#if defined(NETMICRO_HARD_CLR_REBOOT)
+    // A debugger-requested restart (full reset on this board) leaves a marker in SDRAM; honour it once.
+    if (*(volatile unsigned int *)0x087FF000 == 0x57414954)
+    {
+        *(volatile unsigned int *)0x087FF000 = 0;
+        clrSettings.WaitForDebugger = true;
+    }
+#endif
     clrSettings.EnterDebuggerLoopAfterExit = true;
 
     // initialize nanoHAL

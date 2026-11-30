@@ -460,6 +460,12 @@ void ClrStartup(CLR_SETTINGS params)
 #if defined(NETMICRO_HARD_CLR_REBOOT)
             // NetMicro Tahoe-II: the in-process CLR restart hangs in DeleteInstance (finalizer list walk), so a
             // ClrOnly request falls through to the full CPU_Reset below. The flash deployment survives it.
+            // The wait-for-debugger request is kept in a SDRAM word above the linker RAM (it survives the reset) and
+            // picked up by CLRStartupThread after the restart.
+            if (CLR_EE_REBOOT_IS(WaitForDebugger))
+            {
+                *(volatile unsigned int *)0x087FF000 = 0x57414954; // 'WAIT'
+            }
             if (false)
 #else
             if (CLR_EE_REBOOT_IS(ClrOnly))
