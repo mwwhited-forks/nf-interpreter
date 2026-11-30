@@ -8,6 +8,7 @@
 #include <WireProtocol_Message.h>
 #include <WireProtocol_HAL_Interface.h>
 #include "board_uart.h"
+#include "board_usb.h"
 
 volatile uint32_t g_wpRxCount, g_wpTxCount, g_wpTxMsgs;
 volatile uint8_t g_wpRxLog[128];
@@ -25,7 +26,8 @@ void WP_ReceiveBytes(uint8_t **ptr, uint32_t *size)
     // left. The receiver thread calls again, so yield for a tick when the FIFO is empty.
     while (*size)
     {
-        int c = BoardUart_TryGetByte();
+        int c = BoardUsb_TryGetByte();
+        if (c < 0) c = BoardUart_TryGetByte();
         if (c < 0)
         {
             vTaskDelay(1);
@@ -42,16 +44,18 @@ void WP_ReceiveBytes(uint8_t **ptr, uint32_t *size)
 uint8_t WP_TransmitMessage(WP_Message *message)
 {
     g_wpTxMsgs++;
+    // Reply on USB once the host has talked over it, else on the UART.
+    void (*put)(uint8_t) = BoardUsb_Active() ? BoardUsb_PutByte : BoardUart_PutByte;
     const uint8_t *p = (const uint8_t *)&message->m_header;
     for (uint32_t i = 0; i < sizeof(message->m_header); i++)
     {
-        BoardUart_PutByte(p[i]);
+        put(p[i]);
     }
     if (message->m_header.m_size && message->m_payload)
     {
         for (uint32_t i = 0; i < message->m_header.m_size; i++)
         {
-            BoardUart_PutByte(message->m_payload[i]);
+            put(message->m_payload[i]);
         }
     }
     return true;
