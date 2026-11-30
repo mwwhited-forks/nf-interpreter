@@ -10,6 +10,7 @@
 ###########################################################################################
 
 option(API_NetMicro.Tahoe.Touch                         "option for NetMicro.Tahoe.Touch (Tahoe-II touch panel)")
+option(API_NetMicro.Tahoe.Display                       "option for NetMicro.Tahoe.Display (Tahoe-II LCD)")
 option(API_nanoFramework.Device.Can                     "option for nanoFramework.Device.Can")
 option(API_nanoFramework.Device.OneWire                 "option for nanoFramework.Device.OneWire")
 option(API_nanoFramework.Networking.Sntp                "option for nanoFramework.Networking.Sntp")
@@ -412,6 +413,11 @@ endif()
 # NetMicro.Tahoe.Touch
 if(API_NetMicro.Tahoe.Touch)
     PerformSettingsForApiEntry("NetMicro.Tahoe.Touch")
+endif()
+
+# NetMicro.Tahoe.Display
+if(API_NetMicro.Tahoe.Display)
+    PerformSettingsForApiEntry("NetMicro.Tahoe.Display")
 endif()
 
 # System.Device.Gpio
