@@ -457,7 +457,13 @@ void ClrStartup(CLR_SETTINGS params)
 
         if (CLR_EE_DBG_IS(RebootPending))
         {
+#if defined(NETMICRO_HARD_CLR_REBOOT)
+            // NetMicro Tahoe-II: the in-process CLR restart hangs in DeleteInstance (finalizer list walk), so a
+            // ClrOnly request falls through to the full CPU_Reset below. The flash deployment survives it.
+            if (false)
+#else
             if (CLR_EE_REBOOT_IS(ClrOnly))
+#endif
             {
                 softReboot = true;
 
