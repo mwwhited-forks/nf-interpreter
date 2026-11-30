@@ -9,6 +9,14 @@ include(binutils.FreeRTOS)
 # board HAL layer: must be added before nf_setup_target_build consumes its source lists
 add_subdirectory(_nanoCLR)
 
+# NetMicro.Tahoe.Touch interop assembly (TSC2046 on the shared SPI1 bus), see _nanoCLR/NetMicro.Tahoe.Touch
+set(API_NetMicro.Tahoe.Touch ON CACHE INTERNAL "NetMicro.Tahoe.Touch")
+
+# lwIP sources (fetched like the NXP targets do) when System.Net is enabled
+if(USE_NETWORKING_OPTION)
+    nf_add_lwip_library()
+endif()
+
 nf_setup_target_build(
     HAS_NANOBOOTER
 

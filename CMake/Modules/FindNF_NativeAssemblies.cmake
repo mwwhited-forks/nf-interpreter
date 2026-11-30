@@ -9,6 +9,7 @@
 # and the namespace designation is 'System.Device.Gpio'
 ###########################################################################################
 
+option(API_NetMicro.Tahoe.Touch                         "option for NetMicro.Tahoe.Touch (Tahoe-II touch panel)")
 option(API_nanoFramework.Device.Can                     "option for nanoFramework.Device.Can")
 option(API_nanoFramework.Device.OneWire                 "option for nanoFramework.Device.OneWire")
 option(API_nanoFramework.Networking.Sntp                "option for nanoFramework.Networking.Sntp")
@@ -406,6 +407,11 @@ endif()
 if(API_System.Device.Dac)
     ##### API name here (doted name)
     PerformSettingsForApiEntry("System.Device.Dac")
+endif()
+
+# NetMicro.Tahoe.Touch
+if(API_NetMicro.Tahoe.Touch)
+    PerformSettingsForApiEntry("NetMicro.Tahoe.Touch")
 endif()
 
 # System.Device.Gpio

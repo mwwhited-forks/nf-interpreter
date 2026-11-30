@@ -104,6 +104,27 @@ static uint32_t GetConfigurationBlockSize(void *configurationBlock, DeviceConfig
     }
 }
 
+// Built-in network configuration used when no network block is stored in the configuration sector.
+static HAL_Configuration_NetworkInterface s_defaultNetworkConfig;
+
+static void InstallDefaultNetworkConfig()
+{
+    InitialiseNetworkDefaultConfig(&s_defaultNetworkConfig, 0);
+
+    platform_free(g_TargetConfiguration.NetworkInterfaceConfigs);
+    HAL_CONFIGURATION_NETWORK *n = (HAL_CONFIGURATION_NETWORK *)platform_malloc(
+        offsetof(HAL_CONFIGURATION_NETWORK, Configs) + sizeof(HAL_Configuration_NetworkInterface *));
+    n->Count = 1;
+    n->Configs[0] = &s_defaultNetworkConfig;
+    g_TargetConfiguration.NetworkInterfaceConfigs = n;
+}
+
+// true when the address lies inside the configuration sector (the built-in default does not)
+static bool IsInConfigSector(const void *address)
+{
+    return (uint32_t)address >= (uint32_t)&__nanoConfig_start__ && (uint32_t)address < (uint32_t)&__nanoConfig_end__;
+}
+
 // initialization of configuration manager
 void ConfigurationManager_Initialize()
 {
@@ -186,6 +207,13 @@ void ConfigurationManager_EnumerateConfigurationBlocks()
         platform_free(networkWirelessConfigs);
         platform_free(certificateStore);
         platform_free(deviceCertificates);
+
+        // Nothing is ever written to flash for the network block by this port, so with none stored fall back to a
+        // built-in DHCP default (MAC 02:4E:4D:00:00:01; the host name is set by the network start-up code).
+        if (g_TargetConfiguration.NetworkInterfaceConfigs->Count == 0)
+        {
+            InstallDefaultNetworkConfig();
+        }
     }
     else
     {
@@ -309,6 +337,12 @@ bool ConfigurationManager_StoreConfigurationBlock(
         {
             // there is no room for this block, or there are no blocks stored at all
             // failing the operation
+            return FALSE;
+        }
+
+        if (!IsInConfigSector(g_TargetConfiguration.NetworkInterfaceConfigs->Configs[configurationIndex]))
+        {
+            // the built-in default is not stored in flash and is never written
             return FALSE;
         }
 
@@ -452,6 +486,12 @@ UpdateConfigurationResult ConfigurationManager_UpdateConfigurationBlock(
         // plus we can calculate the offset of the config block from g_TargetConfiguration
         if (configuration == DeviceConfigurationOption_Network)
         {
+            if (!IsInConfigSector(g_TargetConfiguration.NetworkInterfaceConfigs->Configs[configurationIndex]))
+            {
+                platform_free(configSectorCopy);
+                return UpdateConfigurationResult_Failed;
+            }
+
             // get storage address from block address
             storageAddress = (ByteAddress)g_TargetConfiguration.NetworkInterfaceConfigs->Configs[configurationIndex];
 
@@ -623,11 +663,25 @@ void InitialiseWirelessDefaultConfig(HAL_Configuration_Wireless80211 *pconfig, u
 //  Default initialisation for Network interface config blocks
 bool InitialiseNetworkDefaultConfig(HAL_Configuration_NetworkInterface *pconfig, uint32_t configurationIndex)
 {
-    (void)pconfig;
     (void)configurationIndex;
 
-    // can't create a "default" network config because we are lacking definition of a MAC address
-    return FALSE;
+    if (pconfig == NULL)
+    {
+        return FALSE;
+    }
+
+    memset(pconfig, 0, sizeof(HAL_Configuration_NetworkInterface));
+    memcpy(pconfig->Marker, c_MARKER_CONFIGURATION_NETWORK_V1, sizeof(c_MARKER_CONFIGURATION_NETWORK_V1));
+    pconfig->InterfaceType = NetworkInterfaceType_Ethernet;
+    pconfig->StartupAddressMode = AddressMode_DHCP;
+    pconfig->AutomaticDNS = 1;
+    pconfig->SpecificConfigId = UINT32_MAX;
+
+    // locally administered address (no OUI is owned by this project), fixed for the bench
+    static const uint8_t mac[6] = {0x02, 0x4E, 0x4D, 0x00, 0x00, 0x01};
+    memcpy(pconfig->MacAddress, mac, sizeof(mac));
+
+    return TRUE;
 }
 
 // default implementation

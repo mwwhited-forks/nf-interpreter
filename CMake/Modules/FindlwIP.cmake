@@ -25,7 +25,11 @@ if(RTOS_CHIBIOS_CHECK)
 	endif()
 	
 elseif(RTOS_FREERTOS_CHECK)
-	
+
+	# i.MXS (DEVSOL_TAHOE_II) has its own netif and start-up code ahead of the NXP shared lwIP glue
+	if("${TARGET_SERIES}" STREQUAL "IMXS")
+		list(APPEND lWIP_INCLUDE_DIRS ${CMAKE_SOURCE_DIR}/targets/FreeRTOS/${TARGET_BOARD}/_lwIP)
+	endif()
 	list(APPEND lWIP_INCLUDE_DIRS ${CMAKE_SOURCE_DIR}/targets/FreeRTOS/NXP/_lwIP)
 
 endif()
@@ -133,6 +137,10 @@ elseif(RTOS_FREERTOS_CHECK)
     list(APPEND LWIP_SRCS nf_api_msg.c)
 
 	# platform specific locations
+	if("${TARGET_SERIES}" STREQUAL "IMXS")
+		list(APPEND LWIP_SRCS tahoe_enc28j60.c tahoe_spi1.c)
+		list(APPEND LWIP_PLATFORM_LOCATION ${CMAKE_SOURCE_DIR}/targets/FreeRTOS/${TARGET_BOARD}/_lwIP)
+	endif()
 	list(APPEND LWIP_PLATFORM_LOCATION ${CMAKE_SOURCE_DIR}/targets/FreeRTOS/NXP/_lwIP)
 
 endif()
