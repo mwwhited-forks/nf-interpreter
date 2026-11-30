@@ -6,6 +6,11 @@
 include(binutils.common)
 include(binutils.FreeRTOS)
 
+# The CLR's intrusive list code (CLR_RT_DblLinkedList::Head/Tail) is not strict-aliasing clean: at -O3 GCC 14 hoisted the
+# list head and left CLR_RT_ObjectToEvent_Destination::DetachAll spinning forever on thread teardown.
+string(APPEND CMAKE_C_FLAGS " -fno-strict-aliasing")
+string(APPEND CMAKE_CXX_FLAGS " -fno-strict-aliasing")
+
 # board HAL layer: must be added before nf_setup_target_build consumes its source lists
 add_subdirectory(_nanoCLR)
 
