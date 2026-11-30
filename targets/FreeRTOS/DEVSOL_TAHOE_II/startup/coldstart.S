@@ -57,9 +57,9 @@
     .equ  VAL_SD_NORMAL, 0x81098300
 
 /* Set to 1 to leave CS0 write-protected after init (the flash driver then has to clear WP, see
- * Target_BlockStorage_Intel28F.c). 0 matches the value recorded from the original bootstrap file. */
+ * Target_BlockStorage_Intel28F.c). 1 matches the stock bootloader (WP set) and makes stray writes to VA 0 (flash mirror) harmless. */
 #ifndef COLD_CS0_WRITE_PROTECT
-#define COLD_CS0_WRITE_PROTECT 0
+#define COLD_CS0_WRITE_PROTECT 1
 #endif
 /* Set to 1 to run the SDRAM init before the clock change (order recorded from the original
  * bootloader). Default is clocks first: the SDRAM then never sees a clock change. */
@@ -87,12 +87,29 @@
 _vectors:
     b     _start                    /* reset */
     ldr   pc, =vUndef               /* undefined instruction */
-    ldr   pc, =vPortYieldProcessor  /* SWI (FreeRTOS yield) */
+    ldr   pc, =vSwiVia              /* SWI (FreeRTOS yield), through the RAM pointer table */
     ldr   pc, =vPrefetch            /* prefetch abort */
     ldr   pc, =vData                /* data abort */
     nop                             /* reserved */
-    ldr   pc, =vPortIrqEntry        /* IRQ */
+    ldr   pc, =vIrqVia              /* IRQ, through the RAM pointer table */
     ldr   pc, =vFiq                 /* FIQ */
+
+/* The flash vector table cannot be rewritten by a later image (VA 0 is the flash mirror with the MMU off), so IRQ and SWI
+ * go through pointers in SDRAM at VEC_TABLE + vector offset. The bootloader fills them with its own handlers; nanoCLR's
+ * start.S overwrites them. Register-neutral: only the stack is used (sp_irq and sp_svc are set before interrupts run).
+ * Abort and undefined vectors stay direct (no stack guaranteed). */
+    .equ  VEC_TABLE, 0x08700100
+    .macro VIA name, off
+\name:
+    sub   sp, sp, #4
+    stmfd sp!, {r0}
+    ldr   r0, =VEC_TABLE + \off
+    ldr   r0, [r0]
+    str   r0, [sp, #4]
+    ldmfd sp!, {r0, pc}
+    .endm
+    VIA vSwiVia, 0x08
+    VIA vIrqVia, 0x18
     .ltorg
 
     .section .text.start, "ax"
@@ -217,6 +234,13 @@ clocks_done:
     bne   boot_fail
     cmp   r5, r3
     bne   boot_fail
+
+    /* ---------------- interrupt pointer table: default to this image's own handlers ---------------- */
+    ldr   r0, =VEC_TABLE
+    ldr   r1, =vPortYieldProcessor
+    str   r1, [r0, #0x08]
+    ldr   r1, =vPortIrqEntry
+    str   r1, [r0, #0x18]
 
     /* ---------------- stacks (SDRAM, from the linker script) ---------------- */
     msr   cpsr_c, #0xD2             /* IRQ mode */
