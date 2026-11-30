@@ -130,6 +130,22 @@ _start:
     ldr   r1, =VAL_GPCR
     str   r1, [r0]
 
+    /* Warm start (debugger run, WDOG reset): when both PLLs already hold the target values and the System PLL is
+     * locked, leave the clocks alone. A restart stops HCLK for a moment, which is only wanted after a power-on reset. */
+    ldr   r2, =VAL_PLL0
+    ldr   r1, [r4, #CRM_MPCTL0]
+    cmp   r1, r2
+    ldreq r1, [r4, #CRM_SPCTL0]
+    cmpeq r1, r2
+    ldreq r1, [r4, #CRM_CSCR]
+    biceq r1, r1, #(CSCR_SPLL_RESTART | CSCR_MPLL_RESTART)
+    ldreq r2, =VAL_CSCR
+    cmpeq r1, r2
+    ldreq r1, [r4, #CRM_SPCTL1]
+    andeq r1, r1, #0x8000
+    cmpeq r1, #0x8000
+    beq   clocks_done
+
     ldr   r1, =VAL_CSCR             /* restart bits clear while the dividers are programmed */
     str   r1, [r4, #CRM_CSCR]
     ldr   r1, =VAL_PLL0
@@ -165,6 +181,7 @@ _start:
 5:  subs  r2, r2, #1
     bne   5b
 #endif
+clocks_done:
 
     /* ---------------- EIM: chip select 0 (boot flash) and CS3 pin mux ---------------- */
     ldr   r0, =SYS_FMCR
