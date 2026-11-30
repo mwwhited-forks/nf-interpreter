@@ -12,6 +12,11 @@ list(APPEND NANOBOOTER_PROJECT_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/main.c")
 # SDRAM-bench start.S that relies on the stock bootloader having initialised the hardware. See
 # docs/designs/tahoe-ii/bootloader-init.md. Default OFF: the cold start is untested on hardware.
 option(TAHOE_COLD_START "Tahoe-II nanoBooter does its own clock/EIM/SDRAM init" OFF)
+option(TAHOE_BOOT_CLR "nanoBooter chains to nanoCLR at 0x10020000 when an image is present" OFF)
+if(TAHOE_BOOT_CLR)
+    get_filename_component(_boot_main "${CMAKE_CURRENT_SOURCE_DIR}/main.c" ABSOLUTE)
+    set_property(SOURCE "${_boot_main}" DIRECTORY "${CMAKE_SOURCE_DIR}/targets/FreeRTOS/DEVSOL_TAHOE_II" PROPERTY COMPILE_DEFINITIONS NETMICRO_BOOT_CLR)
+endif()
 if(TAHOE_COLD_START)
     list(APPEND NANOBOOTER_PROJECT_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../startup/coldstart.S")
     # RAM bench test switches (run the cold start from SDRAM without destroying the SDRAM it runs from)

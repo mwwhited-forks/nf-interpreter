@@ -25,6 +25,18 @@ _start:
     msr   cpsr_c, #0xDF             /* System mode */
     ldr   sp, =_stack_top
 
+    /* Quiesce state left by a previous image (a WDOG reset does not reset GPT1 or the AITC): stop GPT1 and
+     * mask every AITC source, otherwise a stale tick IRQ is taken before the scheduler exists. */
+    mov   r0, #0
+    ldr   r1, =0x00202000           /* GPT1 TCTL */
+    str   r0, [r1]
+    ldr   r1, =0x00202014           /* GPT1 TSTAT */
+    str   r0, [r1]
+    ldr   r1, =0x00223010           /* AITC INTENABLEH */
+    str   r0, [r1]
+    ldr   r1, =0x00223014           /* AITC INTENABLEL */
+    str   r0, [r1]
+
     /* .data: copy from load address when it differs from the run address */
     ldr   r0, =_sidata
     ldr   r1, =_sdata
@@ -44,6 +56,19 @@ _start:
     strcc r2, [r0], #4
     bcc   3b
 
+    /* Flash-linked image behind the cold-start nanoBooter: VA 0 is the flash mirror (MMU off) and cannot be written,
+     * so hand the SWI and IRQ handlers to the bootloader's pointer table instead (see coldstart.S, VEC_TABLE). */
+    ldr   r0, =_vectors
+    ldr   r1, =0x10000000
+    cmp   r0, r1
+    bcc   9f
+    ldr   r1, =0x08700100
+    ldr   r2, =vPortYieldProcessor
+    str   r2, [r1, #0x08]
+    ldr   r2, =vPortIrqEntry
+    str   r2, [r1, #0x18]
+    b     10f
+9:
     /* vectors to VA 0 */
     ldr   r0, =_vectors
     mov   r1, #0
@@ -59,6 +84,7 @@ _start:
     mov   r0, #0
     mcr   p15, 0, r0, c7, c10, 4    /* drain write buffer */
     mcr   p15, 0, r0, c7, c5, 0     /* invalidate I-cache */
+10:
 
     bl    main
 vFault:

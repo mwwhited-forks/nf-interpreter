@@ -81,9 +81,9 @@ int main(void)
     putStr(sdramTest() == 0 ? "SDRAM test OK\r\n" : "SDRAM test FAILED\r\n");
 
 #ifdef NETMICRO_BOOT_CLR
-    // Image check: the nanoCLR vector table starts with a branch instruction (0xEAxxxxxx), erased flash reads 0xFFFFFFFF.
+    // Image check: erased flash reads 0xFFFFFFFF; the nanoCLR vector 0 is a branch or ldr pc.
     uint32_t first = REG32(NANOCLR_FLASH_BASE);
-    if ((first >> 24) == 0xEAu)
+    if (first != 0xFFFFFFFFu && first != 0u)
     {
         putStr("Starting nanoCLR\r\n");
         ((void (*)(void))NANOCLR_FLASH_BASE)();
