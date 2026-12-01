@@ -328,6 +328,21 @@ void WP_ReportBadPacket(uint32_t flag)
     WP_TransmitMessage(&msg);
 }
 
+// NetMicro: ring of the last 64 received wire-protocol commands (read over JTAG; symbol g_wpCmdTrace)
+struct WpCmdTraceEntry
+{
+    uint32_t cmd;
+    uint32_t flags;
+    uint32_t size;
+    uint32_t timeLow;
+    uint32_t txCount;
+    uint32_t badCount;
+};
+volatile struct WpCmdTraceEntry g_wpCmdTrace[64];
+volatile uint32_t g_wpCmdTraceIndex = 0;
+volatile uint32_t g_wpReplyTrace = 0;
+volatile uint32_t g_wpBadCount = 0;
+
 void WP_Message_Process()
 {
     uint32_t len;
@@ -443,6 +458,15 @@ void WP_Message_Process()
                 {
                     TRACE_WP_HEADER(WP_RXMSG_Hdr_OK, &_inboundMessage);
 
+                    // NetMicro: remember the last received commands so a stalled host session can be read over JTAG
+                    g_wpCmdTrace[g_wpCmdTraceIndex % 64].cmd = _inboundMessage.m_header.m_cmd;
+                    g_wpCmdTrace[g_wpCmdTraceIndex % 64].flags = _inboundMessage.m_header.m_flags;
+                    g_wpCmdTrace[g_wpCmdTraceIndex % 64].size = _inboundMessage.m_header.m_size;
+                    g_wpCmdTrace[g_wpCmdTraceIndex % 64].timeLow = (uint32_t)HAL_Time_CurrentSysTicks();
+                    g_wpCmdTrace[g_wpCmdTraceIndex % 64].txCount = g_wpReplyTrace;
+                    g_wpCmdTrace[g_wpCmdTraceIndex % 64].badCount = g_wpBadCount;
+                    g_wpCmdTraceIndex++;
+
                     if (WP_App_ProcessHeader(&_inboundMessage))
                     {
                         if (_inboundMessage.m_header.m_size != 0)
@@ -471,6 +495,7 @@ void WP_Message_Process()
                     }
                 }
 
+                g_wpBadCount++;
                 // one the verifications above failed, report...
                 WP_ReportBadPacket(WP_Flags_c_BadHeader);
 
@@ -531,6 +556,7 @@ void WP_Message_Process()
 
 void WP_SendProtocolMessage(WP_Message *message)
 {
+    g_wpReplyTrace++;
     WP_TransmitMessage(message);
 }
 
