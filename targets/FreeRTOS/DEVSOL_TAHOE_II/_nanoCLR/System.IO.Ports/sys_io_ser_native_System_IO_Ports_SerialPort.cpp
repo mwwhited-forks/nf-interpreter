@@ -281,6 +281,8 @@ HRESULT Library_sys_io_ser_native_System_IO_Ports_SerialPort::Read___I4__SZARRAY
     dataBuffer = stack.Arg1().DereferenceArray();
     // The offset to start filling the buffer
     offset = stack.Arg2().NumericByRef().s4;
+    // the number of bytes the caller asked for
+    count = stack.Arg3().NumericByRef().s4;
 
     // perform parameter validation (only on initial call)
     if (stack.m_customState == 1)
