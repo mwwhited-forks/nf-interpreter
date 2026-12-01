@@ -280,7 +280,7 @@ static void global_poll(void)
 #define TXN 4096
 static u8 rxr[RXN], txr[TXN];
 static volatile u32 rxh, rxt, txh, txt;
-static volatile int tx_busy, tx_zlp, tx_last_full;
+static volatile int tx_busy, tx_zlp, tx_last_full, rx_masked;
 volatile int g_usbSeen;
 
 static void bulk_poll(void)
@@ -296,10 +296,13 @@ static void bulk_poll(void)
     if (ei & EI_EOF) {
         u32 n = (EP_STAT(EP_OUT) >> ES_BYTE_CNT_SH) & 0x7F;
         if (n > 64) n = 64;
-        if (((rxh - rxt) & (RXN - 1)) + n < RXN - 1) {      /* room: take the packet, else leave it for the next pass */
+        if (((rxh - rxt) & (RXN - 1)) + n < RXN - 1) {      /* room: take the packet */
             EP_INTR(EP_OUT) = EI_EOF;
             for (u32 i = 0; i < n; i++) { rxr[rxh] = EP_FDAT8(EP_OUT); rxh = (rxh + 1) & (RXN - 1); }
             if (n) g_usbSeen = 1;
+        } else {
+            EP_MASK(EP_OUT) = 0x1FF;                         /* full: mask until the task sees room */
+            rx_masked = 1;
         }
     }
     u32 en = EP_INTR(EP_NOTIFY);
@@ -319,19 +322,32 @@ static void bulk_poll(void)
     }
 }
 
+/* USBD interrupts: AITC 47..52 = EP0..EP5, 53 = controller. All sources are serviced by the same non-blocking routines. */
+static void usb_isr(void)
+{
+    global_poll();
+    ep0_poll();
+    bulk_poll();
+}
+
 static void usb_task(void *p)
 {
     (void)p;
     if (usb_start()) { g_usbDbg[0] = 0xDEAD; vTaskDelete(NULL); }
+    for (u32 n = 47; n <= 53; n++) vPortRegisterIrq(n, usb_isr);
     for (;;) {
-        global_poll();
-        ep0_poll();
-        bulk_poll();
+        taskENTER_CRITICAL();
+        if (rx_masked && ((rxh - rxt) & (RXN - 1)) < RXN / 2) {
+            EP_MASK(EP_OUT) = ~(EI_FIFO_ERROR | EI_EOT | EI_EOF);
+            rx_masked = 0;
+        }
+        bulk_poll();                    /* starts transmission of queued bytes */
+        taskEXIT_CRITICAL();
         vTaskDelay(1);
     }
 }
 
-void BoardUsb_Init(void) { xTaskCreate(usb_task, "usb", 512, NULL, configMAX_PRIORITIES - 3, NULL); }
+void BoardUsb_Init(void) { xTaskCreate(usb_task, "usb", 512, NULL, configMAX_PRIORITIES - 1, NULL); }
 int BoardUsb_Active(void) { return g_usbSeen; }
 int BoardUsb_TryGetByte(void)
 {
