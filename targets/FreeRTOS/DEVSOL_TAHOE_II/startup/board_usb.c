@@ -39,6 +39,10 @@ volatile u32 g_usbDbg[4];
 #define UI_RESET_STOP  0x20u
 #define UI_RESET_START 0x10u
 #define UI_SUSP        0x04u
+#define UI_RES         0x08u
+#define UI_WAKEUP      0x80000000u
+#define MASK_NORMAL    (~(UI_RESET_STOP | UI_RESET_START | UI_SUSP | UI_CFG_CHG))
+#define MASK_SUSPENDED (~(UI_WAKEUP | UI_RESET_STOP | UI_RESET_START | UI_RES | UI_CFG_CHG))
 #define UI_CFG_CHG     0x01u
 #define UI_ALL         0x800000FFu
 #define EI_ALL         0x1FFu
@@ -176,6 +180,10 @@ static const u8 str1[18] = { 18, 3, 'N',0,'e',0,'t',0,'M',0,'i',0,'c',0,'r',0,'o
 static const u8 str2[26] = { 26, 3, 'T',0,'a',0,'h',0,'o',0,'e',0,'-',0,'I',0,'I',0,' ',0,'C',0,'D',0,'C',0 };
 static const u8 line_coding[7] = { 0x00, 0xC2, 0x01, 0x00, 0, 0, 8 };   /* 115200 8N1 */
 
+static volatile int tx_busy, tx_zlp, tx_last_full, rx_masked;
+static volatile int dev_suspended;
+static u8 stat_buf[2], cfg_buf[1], iface_buf[1];
+
 /* ---- control endpoint ---- */
 static const u8 *ctl_ptr; static u32 ctl_remaining, ctl_total, ctl_wlength;
 static int first_descriptor_packet;
@@ -200,8 +208,10 @@ static void ctl_next(void)
     }
 }
 
-static void handle_setup(const u8 *s)
+/* Returns 1 when the request is unsupported (the original driver then skips the status stage, USB_STATE_STALL). */
+static int handle_setup(const u8 *s)
 {
+    int stall = 0;
     u8 type = s[0], req = s[1]; u16 value = s[2] | (s[3] << 8), len = s[6] | (s[7] << 8);
     const u8 *data = 0; u32 dlen = 0;
     ctl_ptr = 0; first_descriptor_packet = 0;
@@ -214,7 +224,19 @@ static void handle_setup(const u8 *s)
             else if (idx == 1) { data = str1; dlen = str1[0]; }
             else if (idx == 2) { data = str2; dlen = str2[0]; }
         }
+        if (!data) stall = 1;                                  /* device qualifier, other speed, ...: not supported */
         if (t == 1 && len != 0x12) first_descriptor_packet = 1;   /* first request asks for 8 bytes only */
+    } else if (type == 0x80 && req == 0) {                 /* GET_STATUS device: self powered */
+        stat_buf[0] = 1; stat_buf[1] = 0; data = stat_buf; dlen = 2;
+    } else if ((type == 0x81 || type == 0x82) && req == 0) { /* GET_STATUS interface / endpoint: not halted */
+        stat_buf[0] = 0; stat_buf[1] = 0; data = stat_buf; dlen = 2;
+    } else if (type == 0x80 && req == 8) {                 /* GET_CONFIGURATION */
+        cfg_buf[0] = (u8)S.configured; data = cfg_buf; dlen = 1;
+    } else if (type == 0x81 && req == 10) {                /* GET_INTERFACE */
+        iface_buf[0] = 0; data = iface_buf; dlen = 1;
+    } else if (type == 0x02 && req == 1 && value == 0) {   /* CLEAR_FEATURE(ENDPOINT_HALT): flush the endpoint, restart it */
+        int e = s[4] & 0x0F;
+        if (e >= 1 && e < 6) { EP_STAT(e) |= ES_FLUSH; if (e == EP_IN) { tx_busy = 0; tx_zlp = 0; } }
     } else if (type == 0xA1 && req == 0x21) {              /* CDC GET_LINE_CODING */
         data = line_coding; dlen = 7;
     } else if (type == 0x21 && req == 0x20) {              /* CDC SET_LINE_CODING (data stage follows) */
@@ -226,6 +248,7 @@ static void handle_setup(const u8 *s)
         ctl_total = dlen > len ? len : dlen;
         ctl_remaining = ctl_total; ctl_wlength = len; ctl_ptr = data;
     }
+    return stall;
 }
 
 static void ep0_poll(void)
@@ -243,8 +266,7 @@ static void ep0_poll(void)
         EP_INTR(0) = EI_DEVREQ | EI_EOF;
         for (int i = 0; i < 8; i++) { S.last_setup[i] = buf[i]; S.setup_log[S.setup_log_n & 15][i] = buf[i]; }
         S.setup_log_n++; S.setups++;
-        handle_setup(buf);
-        ctl_next();
+        if (!handle_setup(buf)) ctl_next();
     } else if (ei & EI_DEVREQ) {
         EP_INTR(0) = EI_DEVREQ;
     } else if (ei & EI_EOF) {
@@ -258,21 +280,29 @@ static void ep0_poll(void)
     if (ei & EI_FIFO_ERROR) { EP_INTR(0) = EI_FIFO_ERROR; S.ep0_fifo_err++; }
 }
 
+/* Same order as Meridian_USB_Driver::Global_ISR: config change, resume, reset, suspend, wakeup. */
+static void usb_reset_event(void)
+{
+    S.resets++; S.configured = 0;
+    for (int e = 0; e < 6; e++) EP_STAT(e) |= ES_FLUSH;
+    ctl_ptr = 0;
+    tx_busy = 0; tx_zlp = 0;                              /* original ResetEvent clears TxRunning and TxNeedZLPS */
+    if (rx_masked) { EP_MASK(EP_OUT) = ~(EI_FIFO_ERROR | EI_EOT | EI_EOF); rx_masked = 0; }
+    dev_suspended = 0;
+    U_MASK = MASK_NORMAL;
+}
+
 static void global_poll(void)
 {
     u32 gi = U_INTR & ~U_MASK;
     if (gi & UI_CFG_CHG) { U_INTR = UI_CFG_CHG; S.cfg_chg++; S.configured = (U_STAT >> 5) & 3; }
+    if (gi & UI_RES) { U_INTR = UI_RES; dev_suspended = 0; U_MASK = MASK_NORMAL; }
     if (gi & UI_RESET_START) { U_INTR = UI_RESET_START; }
-    if (gi & UI_RESET_STOP) {
-        U_INTR = UI_RESET_STOP; S.resets++; S.configured = 0;
-        for (int e = 0; e < 6; e++) EP_STAT(e) |= ES_FLUSH;
-        ctl_ptr = 0;
-        U_MASK = ~(UI_RESET_STOP | UI_RESET_START | UI_SUSP | UI_CFG_CHG);
-    }
-    if (gi & UI_SUSP) { U_INTR = UI_SUSP; S.susp++; }
-    if (gi & ~(UI_CFG_CHG | UI_RESET_START | UI_RESET_STOP | UI_SUSP)) {
-        U_INTR = gi & ~(UI_CFG_CHG | UI_RESET_START | UI_RESET_STOP | UI_SUSP); S.other_global++;
-    }
+    if (gi & UI_RESET_STOP) { U_INTR = UI_RESET_STOP; usb_reset_event(); }
+    if (gi & UI_SUSP) { U_INTR = UI_SUSP; S.susp++; dev_suspended = 1; U_MASK = MASK_SUSPENDED; }
+    if (gi & UI_WAKEUP) { U_INTR = UI_WAKEUP; dev_suspended = 0; U_MASK = MASK_NORMAL; }
+    u32 rest = gi & ~(UI_CFG_CHG | UI_RES | UI_RESET_START | UI_RESET_STOP | UI_SUSP | UI_WAKEUP);
+    if (rest) { U_INTR = rest; S.other_global++; }
 }
 
 
@@ -280,13 +310,12 @@ static void global_poll(void)
 #define TXN 4096
 static u8 rxr[RXN], txr[TXN];
 static volatile u32 rxh, rxt, txh, txt;
-static volatile int tx_busy, tx_zlp, tx_last_full, rx_masked;
 volatile int g_usbSeen;
 
 static void bulk_poll(void)
 {
     u32 ei = EP_INTR(EP_IN) & ~EP_MASK(EP_IN);
-    if (ei & EI_EOF) { EP_INTR(EP_IN) = EI_EOF; tx_busy = 0; }
+    if (ei & EI_EOF) { EP_INTR(EP_IN) = EI_EOF; tx_busy = 0; U_CTRL |= CTRL_CMD_OVER; }
     if (ei & EI_EOT) EP_INTR(EP_IN) = EI_EOT;
     if (ei & EI_FIFO_ERROR) EP_INTR(EP_IN) = EI_FIFO_ERROR;
 
@@ -300,6 +329,7 @@ static void bulk_poll(void)
             EP_INTR(EP_OUT) = EI_EOF;
             for (u32 i = 0; i < n; i++) { rxr[rxh] = EP_FDAT8(EP_OUT); rxh = (rxh + 1) & (RXN - 1); }
             if (n) g_usbSeen = 1;
+            U_CTRL |= CTRL_CMD_OVER;                         /* as EP_RxISR does */
         } else {
             EP_MASK(EP_OUT) = 0x1FF;                         /* full: mask until the task sees room */
             rx_masked = 1;
