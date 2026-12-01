@@ -4,42 +4,66 @@
 // See LICENSE file in the project root for full license information.
 //
 // Adapted from the NXP FreeRTOS System.IO.Ports back end. The LPUART calls are replaced by the
-// i.MXS UART2 registers (NetMicro, MIT: register facts as UART1 in startup/board_uart.c).
+// i.MXS UART registers (NetMicro, MIT: register facts as UART1 in startup/board_uart.c). COM1 = UART1 (DE9), COM2 =
+// UART2 (XBee). COM1 is shared with the debugger: opening it fails if the debugger latched UART1 first.
 
 #include "sys_io_ser_native_target.h"
 
 extern "C" void vPortRegisterIrq(uint32_t ulNumber, void (*pxHandler)(void));
+// UART1 ownership, startup/board_uart.c (this library is built without the startup include directory)
+extern "C" int BoardUart_AppClaim(void);
+extern "C" void BoardUart_AppRelease(void);
 
 #define R32(a)       (*(volatile uint32_t *)(a))
+#define UART1_BASE   0x00206000UL
 #define UART2_BASE   0x00207000UL
-#define U2_URXD      R32(UART2_BASE + 0x00)
-#define U2_UTXD      R32(UART2_BASE + 0x40)
-#define U2_UCR1      R32(UART2_BASE + 0x80)
-#define U2_UCR2      R32(UART2_BASE + 0x84)
-#define U2_UFCR      R32(UART2_BASE + 0x90)
-#define U2_USR2      R32(UART2_BASE + 0x98)
-#define U2_UBIR      R32(UART2_BASE + 0xA4)
-#define U2_UBMR      R32(UART2_BASE + 0xA8)
+#define UBASE(n)     ((n) == 1 ? UART1_BASE : UART2_BASE)
+#define U_URXD(n)    R32(UBASE(n) + 0x00)
+#define U_UTXD(n)    R32(UBASE(n) + 0x40)
+#define U_UCR1(n)    R32(UBASE(n) + 0x80)
+#define U_UCR2(n)    R32(UBASE(n) + 0x84)
+#define U_UFCR(n)    R32(UBASE(n) + 0x90)
+#define U_USR2(n)    R32(UBASE(n) + 0x98)
+#define U_UBIR(n)    R32(UBASE(n) + 0xA4)
+#define U_UBMR(n)    R32(UBASE(n) + 0xA8)
+#define PORTC        0x0021C200UL
+#define PC_OCR1      R32(PORTC + 0x04)
+#define PC_GIUS      R32(PORTC + 0x20)
+#define PC_GPR       R32(PORTC + 0x38)
 #define PORTB        0x0021C100UL
 #define PB_OCR2      R32(PORTB + 0x08)
 #define PB_GIUS      R32(PORTB + 0x20)
 #define PB_GPR       R32(PORTB + 0x38)
 #define PB_PUEN      R32(PORTB + 0x40)
+#define UART1_RX_IRQ 30u
 #define UART2_RX_IRQ 24u
+#define UART_RX_IRQ(n) ((n) == 1 ? UART1_RX_IRQ : UART2_RX_IRQ)
 
 // UCR2: SRST 0, RXEN 1, TXEN 2, WS 5 (8 data bits), STPB 6 (2 stop), PROE 7 (odd), PREN 8, IRTS 14.
 // Reference clock 16 MHz (UFCR RFDIV=1); baud = 16 MHz * (UBIR+1) / (16 * (UBMR+1)) with UBIR=15.
-static void Uart2_Setup(const NF_PAL_UART *p)
+static void Uart_Setup(const NF_PAL_UART *p)
 {
-    // PB28..PB31 to the UART function, CTS and RXD pulled up
-    PB_GIUS &= ~(0xFu << 28);
-    PB_GPR &= ~(0xFu << 28);
-    PB_OCR2 &= ~(0xFFu << 24);
-    PB_PUEN |= (1u << 28) | (1u << 31);
+    const uint8_t n = p->uartNum;
 
-    U2_UCR1 = 4;
-    U2_UCR2 = 0;
-    U2_UFCR = (5u << 7) | 1u; // RFDIV=1 (16 MHz), RXTL=1
+    if (n == 1)
+    {
+        // PC11 TXD, PC12 RXD to the UART function (as BoardUart_Init)
+        PC_GIUS &= ~((1u << 11) | (1u << 12));
+        PC_GPR &= ~((1u << 11) | (1u << 12));
+        PC_OCR1 &= ~((3u << 22) | (3u << 24));
+    }
+    else
+    {
+        // PB28..PB31 to the UART function, CTS and RXD pulled up
+        PB_GIUS &= ~(0xFu << 28);
+        PB_GPR &= ~(0xFu << 28);
+        PB_OCR2 &= ~(0xFFu << 24);
+        PB_PUEN |= (1u << 28) | (1u << 31);
+    }
+
+    U_UCR1(n) = 4;
+    U_UCR2(n) = 0;
+    U_UFCR(n) = (5u << 7) | 1u; // RFDIV=1 (16 MHz), RXTL=1
     uint32_t cr2 = (1u << 14) | (1u << 2) | (1u << 1) | 1u;
     if (p->dataBits == 8)
     {
@@ -57,29 +81,30 @@ static void Uart2_Setup(const NF_PAL_UART *p)
             cr2 |= (1u << 7);
         }
     }
-    U2_UCR2 = cr2;
-    U2_UBIR = 15;
-    U2_UBMR = (16000000u / p->baudRate) - 1;
-    U2_UCR1 = 5 | (1u << 9); // UARTEN, UARTCLKEN, RRDYEN (receive interrupt)
+    U_UCR2(n) = cr2;
+    U_UBIR(n) = 15;
+    U_UBMR(n) = (16000000u / p->baudRate) - 1;
+    U_UCR1(n) = 5 | (1u << 9); // UARTEN, UARTCLKEN, RRDYEN (receive interrupt)
 }
 
-static void Uart2_Write(const uint8_t *data, size_t size)
+static void Uart_Write(uint8_t n, const uint8_t *data, size_t size)
 {
     for (size_t i = 0; i < size; i++)
     {
-        while (!(U2_USR2 & (1u << 14))) // TXFE: room in the transmit FIFO
+        while (!(U_USR2(n) & (1u << 14))) // TXFE: room in the transmit FIFO
         {
         }
-        U2_UTXD = data[i];
+        U_UTXD(n) = data[i];
     }
-    while (!(U2_USR2 & (1u << 3))) // TXDC: transmit complete
+    while (!(U_USR2(n) & (1u << 3))) // TXDC: transmit complete
     {
     }
 }
 
-// Only COM2 (UART2) is offered; COM1 is the console.
+// COM1 = UART1 (shared with the debugger), COM2 = UART2.
+static NF_PAL_UART Uart_PAL1;
 static NF_PAL_UART Uart_PAL2;
-NF_PAL_UART *const Uart_PAL[]{NULL, NULL, &Uart_PAL2};
+NF_PAL_UART *const Uart_PAL[]{NULL, &Uart_PAL1, &Uart_PAL2};
 
 // Task firing up event after receiving wanted amount of bytes
 static void vREvent(void *pvParameters)
@@ -110,19 +135,19 @@ static void vWEvent(void *pvParameters)
 
         if ((ulNotifiedValue & 0x01) != 0)
         {
-            Uart2_Write(palUart->xfer.data, palUart->xfer.dataSize);
+            Uart_Write(palUart->uartNum, palUart->xfer.data, palUart->xfer.dataSize);
             Events_Set(SYSTEM_EVENT_FLAG_COM_OUT);
         }
     }
 }
 
-static void Uart2_Isr(void)
+static void Uart_Isr(uint8_t n)
 {
     BaseType_t xHigherPriorityTaskWoken = pdFALSE;
-    NF_PAL_UART *palUart = &Uart_PAL2;
+    NF_PAL_UART *palUart = Uart_PAL[n];
     uint32_t v;
 
-    while ((v = U2_URXD) & (1u << 15)) // CHARRDY
+    while ((v = U_URXD(n)) & (1u << 15)) // CHARRDY
     {
         uint8_t byte = (uint8_t)v;
         palUart->RxRingBuffer.Push(byte); // a full buffer drops the byte
@@ -142,6 +167,16 @@ static void Uart2_Isr(void)
     }
 
     portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
+}
+
+static void Uart1_Isr(void)
+{
+    Uart_Isr(1);
+}
+
+static void Uart2_Isr(void)
+{
+    Uart_Isr(2);
 }
 
 HRESULT Library_sys_io_ser_native_System_IO_Ports_SerialPort::get_BytesToRead___I4(CLR_RT_StackFrame &stack)
@@ -679,10 +714,16 @@ HRESULT Library_sys_io_ser_native_System_IO_Ports_SerialPort::NativeDispose___VO
     palUart->TxBuffer = NULL;
 
     // Deinitialize device and delete FreeRTOS idle tasks
-    vPortRegisterIrq(UART2_RX_IRQ, NULL);
-    U2_UCR1 = 0;
+    vPortRegisterIrq(UART_RX_IRQ(uartNum), NULL);
+    U_UCR1(uartNum) = 0;
     vTaskDelete(palUart->xRTaskToNotify);
     vTaskDelete(palUart->xWTaskToNotify);
+
+    if (uartNum == 1)
+    {
+        // hand UART1 back: 115200 and the debugger's receive ring
+        BoardUart_AppRelease();
+    }
 
     NANOCLR_NOCLEANUP();
 }
@@ -710,6 +751,12 @@ HRESULT Library_sys_io_ser_native_System_IO_Ports_SerialPort::NativeInit___VOID(
 
     palUart = Uart_PAL[uartNum];
 
+    // COM1 is shared with the debugger: fail if it latched UART1 first, else keep the debugger off it
+    if (uartNum == 1 && !BoardUart_AppClaim())
+    {
+        NANOCLR_SET_AND_LEAVE(CLR_E_INVALID_OPERATION);
+    }
+
     // Allocate memory for RX circular buffer
     bufferSize = pThis[FIELD___bufferSize].NumericByRef().s4;
 
@@ -717,6 +764,10 @@ HRESULT Library_sys_io_ser_native_System_IO_Ports_SerialPort::NativeInit___VOID(
 
     if (palUart->RxBuffer == NULL)
     {
+        if (uartNum == 1)
+        {
+            BoardUart_AppRelease();
+        }
         NANOCLR_SET_AND_LEAVE(CLR_E_OUT_OF_MEMORY);
     }
 
@@ -774,8 +825,8 @@ HRESULT Library_sys_io_ser_native_System_IO_Ports_SerialPort::NativeInit___VOID(
     }
 
     // the tasks exist, so the receive interrupt can now be enabled
-    Uart2_Setup(palUart);
-    vPortRegisterIrq(UART2_RX_IRQ, Uart2_Isr);
+    Uart_Setup(palUart);
+    vPortRegisterIrq(UART_RX_IRQ(uartNum), uartNum == 1 ? Uart1_Isr : Uart2_Isr);
 
     NANOCLR_NOCLEANUP();
 }
@@ -852,7 +903,7 @@ HRESULT Library_sys_io_ser_native_System_IO_Ports_SerialPort::NativeConfig___VOI
     }
 
     // write the settings to the UART (this also keeps the receive interrupt enabled)
-    Uart2_Setup(palUart);
+    Uart_Setup(palUart);
 
     NANOCLR_NOCLEANUP();
 }

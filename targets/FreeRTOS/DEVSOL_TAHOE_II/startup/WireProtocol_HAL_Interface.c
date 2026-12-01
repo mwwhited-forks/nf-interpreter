@@ -20,9 +20,10 @@ bool WP_Initialise()
     return true;
 }
 
-/* USB is the debug port; the DE9 (UART1) is left free for application data. Until a USB host has sent something (or
- * while the cable is suspended or unplugged) the UART carries the wire protocol, so recovery over COM19 still works.
- * Once USB has spoken, the UART is no longer read here, so two hosts cannot interleave into one parser. */
+/* USB is the preferred debug port. UART1 (DE9, COM1) carries the wire protocol only until USB has spoken, and only if
+ * the application has not opened COM1 (BoardUart_TryGetByte returns nothing while the application owns it). The
+ * debugger latches UART1 when it sees the NFPKTV1 or NFDBGV1 marker there first; after that COM1 cannot be opened by managed
+ * code until reset. UART2 (XBee, COM2) is never a debug link. */
 static int wp_try_get(void)
 {
     int c = BoardUsb_TryGetByte();
@@ -56,8 +57,21 @@ void WP_ReceiveBytes(uint8_t **ptr, uint32_t *size)
 uint8_t WP_TransmitMessage(WP_Message *message)
 {
     g_wpTxMsgs++;
-    // Reply on USB once the host has talked over it, else on the UART.
-    void (*put)(uint8_t) = BoardUsb_Active() ? BoardUsb_PutByte : BoardUart_PutByte;
+    // Reply on USB once the host has talked over it, else on the UART. If the application owns UART1 and USB is not
+    // active there is no debug link, so the reply is dropped rather than written into the application's data.
+    void (*put)(uint8_t);
+    if (BoardUsb_Active())
+    {
+        put = BoardUsb_PutByte;
+    }
+    else if (BoardUart_Owner() != BOARD_UART_APP)
+    {
+        put = BoardUart_PutByte;
+    }
+    else
+    {
+        return true;
+    }
     const uint8_t *p = (const uint8_t *)&message->m_header;
     for (uint32_t i = 0; i < sizeof(message->m_header); i++)
     {

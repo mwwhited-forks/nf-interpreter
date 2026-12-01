@@ -2,8 +2,8 @@
 // Copyright (c) .NET Foundation and Contributors
 // See LICENSE file in the project root for full license information.
 //
-// Tahoe-II: COM2 = i.MXS UART2 (PB28 CTS, PB29 RTS, PB30 TXD, PB31 RXD; the XBee socket J5).
-// COM1 (UART1, DB9) is the console and is not offered to managed code.
+// Tahoe-II: COM1 = i.MXS UART1 (DE9, shared with the debugger), COM2 = UART2 (PB28 CTS, PB29 RTS, PB30 TXD, PB31 RXD; XBee J5).
+// COM2 is never a debug link. COM1 opens only if the debugger has not latched UART1.
 
 #ifndef SYS_IO_SER_NATIVE_
 #define SYS_IO_SER_NATIVE_

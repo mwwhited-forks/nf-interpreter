@@ -68,7 +68,74 @@ void BoardUart_EnableRxIrq(void)
     UCR1 |= (1u << 9);
 }
 
+static int TryGetRaw(void);
+static volatile uint8_t s_owner;   // BOARD_UART_*
+static uint8_t s_mk[2];            // bytes of each wire protocol marker matched so far
+static const char s_marker[2][8] = {"NFPKTV1", "NFDBGV1"}; // packet start, debugger-at-boot
+
+int BoardUart_Owner(void) { return s_owner; }
+
+// The debugger latches UART1 when the wire protocol marker arrives while the application has not claimed it.
+static void MarkerScan(uint8_t b)
+{
+    if (s_owner != BOARD_UART_FREE)
+    {
+        return;
+    }
+    for (int m = 0; m < 2; m++)
+    {
+        if (b == (uint8_t)s_marker[m][s_mk[m]])
+        {
+            if (++s_mk[m] == 7)
+            {
+                s_owner = BOARD_UART_DEBUGGER;
+            }
+        }
+        else
+        {
+            s_mk[m] = (b == (uint8_t)s_marker[m][0]) ? 1 : 0;
+        }
+    }
+}
+
+int BoardUart_AppClaim(void)
+{
+    if (s_owner == BOARD_UART_DEBUGGER)
+    {
+        return 0;
+    }
+    s_owner = BOARD_UART_APP;
+    return 1;
+}
+
+void BoardUart_AppRelease(void)
+{
+    if (s_owner != BOARD_UART_APP)
+    {
+        return;
+    }
+    BoardUart_Init(115200);
+    s_head = s_tail = 0;
+    s_mk[0] = s_mk[1] = 0;
+    BoardUart_EnableRxIrq();
+    s_owner = BOARD_UART_FREE;
+}
+
 int BoardUart_TryGetByte(void)
+{
+    if (s_owner == BOARD_UART_APP)
+    {
+        return -1;
+    }
+    int c = TryGetRaw();
+    if (c >= 0)
+    {
+        MarkerScan((uint8_t)c);
+    }
+    return c;
+}
+
+static int TryGetRaw(void)
 {
     if (s_irq)
     {
