@@ -378,7 +378,7 @@ static void usb_task(void *p)
 }
 
 void BoardUsb_Init(void) { xTaskCreate(usb_task, "usb", 512, NULL, configMAX_PRIORITIES - 1, NULL); }
-int BoardUsb_Active(void) { return g_usbSeen; }
+int BoardUsb_Active(void) { return g_usbSeen && !dev_suspended; }
 int BoardUsb_TryGetByte(void)
 {
     if (rxh == rxt) return -1;

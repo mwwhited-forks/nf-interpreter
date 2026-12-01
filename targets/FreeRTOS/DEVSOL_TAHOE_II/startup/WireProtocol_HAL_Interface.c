@@ -20,14 +20,26 @@ bool WP_Initialise()
     return true;
 }
 
+/* USB is the debug port; the DE9 (UART1) is left free for application data. Until a USB host has sent something (or
+ * while the cable is suspended or unplugged) the UART carries the wire protocol, so recovery over COM19 still works.
+ * Once USB has spoken, the UART is no longer read here, so two hosts cannot interleave into one parser. */
+static int wp_try_get(void)
+{
+    int c = BoardUsb_TryGetByte();
+    if (c < 0 && !BoardUsb_Active())
+    {
+        c = BoardUart_TryGetByte();
+    }
+    return c;
+}
+
 void WP_ReceiveBytes(uint8_t **ptr, uint32_t *size)
 {
     // Called with the number of bytes still wanted; consume what is waiting, return when none is
     // left. The receiver thread calls again, so yield for a tick when the FIFO is empty.
     while (*size)
     {
-        int c = BoardUsb_TryGetByte();
-        if (c < 0) c = BoardUart_TryGetByte();
+        int c = wp_try_get();
         if (c < 0)
         {
             vTaskDelay(1);
