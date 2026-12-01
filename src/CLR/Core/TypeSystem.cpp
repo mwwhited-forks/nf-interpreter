@@ -836,13 +836,26 @@ bool CLR_RT_FieldDef_Instance::ResolveToken(CLR_UINT32 tk, CLR_RT_Assembly *assm
 bool CLR_RT_MethodDef_Instance::InitializeFromIndex(const CLR_RT_MethodDef_Index &idx)
 {
     NATIVE_PROFILE_CLR_CORE();
+    // NetMicro: the index comes from the debugger host. An assembly part of 0 (or past the table) indexed
+    // m_assemblies out of bounds and aborted the CPU on ARM9 (a host sending md=0x00000001 before it had the
+    // device's assembly list). Reject indexes that do not name a loaded assembly and a method inside it.
     if (NANOCLR_INDEX_IS_VALID(idx))
     {
-        m_data = idx.m_data;
-        m_assm = g_CLR_RT_TypeSystem.m_assemblies[Assembly() - 1];
-        m_target = m_assm->GetMethodDef(Method());
+        CLR_UINT32 assm = idx.Assembly();
 
-        return true;
+        if (assm >= 1 && assm <= CLR_RT_TypeSystem::c_MaxAssemblies && g_CLR_RT_TypeSystem.m_assemblies[assm - 1])
+        {
+            CLR_RT_Assembly *pAssm = g_CLR_RT_TypeSystem.m_assemblies[assm - 1];
+
+            if (idx.Method() < pAssm->m_pTablesSize[TBL_MethodDef])
+            {
+                m_data = idx.m_data;
+                m_assm = pAssm;
+                m_target = m_assm->GetMethodDef(Method());
+
+                return true;
+            }
+        }
     }
 
     m_data = 0;
