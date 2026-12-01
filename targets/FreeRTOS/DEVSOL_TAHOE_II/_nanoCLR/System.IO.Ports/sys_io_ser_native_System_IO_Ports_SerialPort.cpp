@@ -205,7 +205,7 @@ HRESULT Library_sys_io_ser_native_System_IO_Ports_SerialPort::get_BytesToRead___
     }
 
     palUart = Uart_PAL[uartNum];
-    read_count = palUart->RxBytesToRead;
+    read_count = palUart->RxRingBuffer.Length();
 
     stack.SetResult_U4(read_count);
 
@@ -827,6 +827,9 @@ HRESULT Library_sys_io_ser_native_System_IO_Ports_SerialPort::NativeInit___VOID(
     // the tasks exist, so the receive interrupt can now be enabled
     Uart_Setup(palUart);
     vPortRegisterIrq(UART_RX_IRQ(uartNum), uartNum == 1 ? Uart1_Isr : Uart2_Isr);
+
+    // the managed Open() does not call NativeConfig, so apply baud rate, data bits, parity and stop bits now
+    NANOCLR_CHECK_HRESULT(NativeConfig___VOID(stack));
 
     NANOCLR_NOCLEANUP();
 }
