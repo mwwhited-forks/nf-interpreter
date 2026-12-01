@@ -46,6 +46,6 @@ nf_setup_target_build(
     CLR_EXTRA_COMPILE_DEFINITIONS
         CPU_MC9328MXS
         ${TAHOE_RAM_DEPLOY_DEF}
-        NETMICRO_HARD_CLR_REBOOT
+        # NETMICRO_HARD_CLR_REBOOT
 )
 
