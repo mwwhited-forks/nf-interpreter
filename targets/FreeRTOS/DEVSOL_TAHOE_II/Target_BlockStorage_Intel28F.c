@@ -128,7 +128,8 @@ __attribute__((section(".ramfunc"), noinline, unused)) static bool prvProgramWor
     uint16_t sr = prvWaitReady(addr);
     FLASH16(addr) = CMD_CLEAR_STATUS;
     FLASH16(addr) = CMD_READ_ARRAY;
-    return (sr & (SR_PROG_E | SR_VPP_E | SR_LOCK_E)) == 0;
+    // read-back verify (bug 0005): the array must now hold exactly the word written
+    return (sr & (SR_PROG_E | SR_VPP_E | SR_LOCK_E)) == 0 && FLASH16(addr) == value;
 }
 
 __attribute__((section(".ramfunc"), noinline, unused)) static bool prvEraseBlock(uint32_t blockAddr)
