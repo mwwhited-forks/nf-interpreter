@@ -177,7 +177,7 @@ static const u8 cfg_desc[67] = {
 };
 static const u8 str0[4] = { 4, 3, 0x09, 0x04 };
 static const u8 str1[18] = { 18, 3, 'N',0,'e',0,'t',0,'M',0,'i',0,'c',0,'r',0,'o',0 };
-static const u8 str2[18] = { 18, 3, 'T',0,'a',0,'h',0,'o',0,'e',0,' ',0,'I',0,'I',0 };   /* product string: "Tahoe II" */
+static const u8 str2[26] = { 26, 3, 'T',0,'a',0,'h',0,'o',0,'e',0,'-',0,'I',0,'I',0,' ',0,'C',0,'D',0,'C',0 };
 static const u8 line_coding[7] = { 0x00, 0xC2, 0x01, 0x00, 0, 0, 8 };   /* 115200 8N1 */
 
 static volatile int tx_busy, tx_zlp, tx_last_full, rx_masked;
