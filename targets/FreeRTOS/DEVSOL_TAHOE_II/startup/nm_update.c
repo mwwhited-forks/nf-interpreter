@@ -155,6 +155,9 @@ void NetMicro_ApplyStagedUpdate(void)
     {
         return;
     }
+    // The stock bootloader leaves EIM CS0L with WP (bit 4) set, so any flash command write data-aborts
+    // (bug 0008: abort at 0x100002a4 with the CLR and header untouched). Clear it before touching flash.
+    *(volatile uint32_t *)0x00220004u &= ~0x10u;
     NmuHeader c = *h;
     if (crc32nf((const uint8_t *)&c, 16, 0) != c.hdrCrc || c.dest != NMU_DEST_ADDR || c.size == 0 ||
         (c.size & 3) != 0 || c.size > NMU_DEST_MAX || c.size > NMU_IMG_MAX)
