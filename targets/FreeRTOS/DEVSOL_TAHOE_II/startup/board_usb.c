@@ -365,7 +365,19 @@ static void usb_task(void *p)
     (void)p;
     if (usb_start()) { g_usbDbg[0] = 0xDEAD; vTaskDelete(NULL); }
     for (u32 n = 47; n <= 53; n++) vPortRegisterIrq(n, usb_isr);
+    u32 dead = 0;
     for (;;) {
+        /* Self-heal: the controller was seen with CTRL_ENA clear and every interrupt masked (the device vanished from
+           the bus while the software state looked healthy). Re-run the whole init, which re-attaches to the host. */
+        if (U_CTRL & CTRL_ENA) dead = 0;
+        else if (++dead >= 200) {
+            taskENTER_CRITICAL();
+            g_usbDbg[1]++;
+            g_usbDbg[2] = usb_start();
+            rxh = rxt = txh = txt = 0; tx_busy = 0; tx_zlp = 0; rx_masked = 0; dev_suspended = 0; S.configured = 0;
+            taskEXIT_CRITICAL();
+            dead = 0;
+        }
         taskENTER_CRITICAL();
         if (rx_masked && ((rxh - rxt) & (RXN - 1)) < RXN / 2) {
             EP_MASK(EP_OUT) = ~(EI_FIFO_ERROR | EI_EOT | EI_EOF);

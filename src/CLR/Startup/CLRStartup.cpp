@@ -53,7 +53,9 @@ struct Settings
         CLR_Debug::Printf("Started Hardware.\r\n");
 #endif
 
+#if !defined(NETMICRO_DISCOVERY_AFTER_LOAD)
         CLR_DBG_Debugger::Debugger_Discovery();
+#endif
 
         m_fInitialized = true;
 
@@ -402,7 +404,17 @@ void ClrStartup(CLR_SETTINGS params)
 
         if (SUCCEEDED(hr = s_ClrSettings.Initialize(params)))
         {
-            if (SUCCEEDED(hr = s_ClrSettings.Load()))
+            hr = s_ClrSettings.Load();
+
+#if defined(NETMICRO_DISCOVERY_AFTER_LOAD)
+            // NetMicro: announce the CLR to the debugger host only once the deployed assemblies are loaded. The host
+            // queries the assembly list as soon as it sees this ping; ARM9 loading takes ~2 s, and an early query
+            // returned an empty list so breakpoints were set with a bad index. Sent even when Load failed, so the
+            // host can still connect and redeploy.
+            CLR_DBG_Debugger::Debugger_Discovery();
+#endif
+
+            if (SUCCEEDED(hr))
             {
 #if !defined(BUILD_RTM)
                 CLR_Debug::Printf("Ready.\r\n");

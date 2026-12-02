@@ -31,20 +31,15 @@ if(TAHOE_RAM_DEPLOY)
     set(TAHOE_RAM_DEPLOY_DEF NETMICRO_RAM_DEPLOY)
 endif()
 
+# No HAS_NANOBOOTER: the booter in flash is the stock Device Solutions TinyBooter, not a nanoBooter, so the
+# target must not advertise one (Capabilities, boot clipboard). Recovery stays the stock UART tool.
 nf_setup_target_build(
-    HAS_NANOBOOTER
-
-    BOOTER_LINKER_FILE
-        IMXS
-
     CLR_LINKER_FILE
         IMXS
 
-    BOOTER_EXTRA_COMPILE_DEFINITIONS
-        CPU_MC9328MXS
-
     CLR_EXTRA_COMPILE_DEFINITIONS
         CPU_MC9328MXS
+        NETMICRO_DISCOVERY_AFTER_LOAD
         ${TAHOE_RAM_DEPLOY_DEF}
         # NETMICRO_HARD_CLR_REBOOT
 )

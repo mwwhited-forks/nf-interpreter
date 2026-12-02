@@ -65,6 +65,7 @@ inline bool IsToRemainInBooter()
 // Returns false in case it's not supported (which is considered the default).
 inline bool RequestToLaunchNanoBooter(int32_t errorCode)
 {
+    (void)errorCode; // unused when the target has no nanoBooter
 #if CONFIG_NF_TARGET_HAS_NANOBOOTER
     if (Target_HasNanoBooter())
     {
