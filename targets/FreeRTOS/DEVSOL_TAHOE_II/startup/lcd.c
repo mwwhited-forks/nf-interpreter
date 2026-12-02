@@ -154,8 +154,35 @@ int Lcd_Text(int x, int y, const char *s, uint16_t c)
 }
 
 // Clean the D-cache so the LCDC DMA sees the pixels, then latch the base.
+// Weak: returns the DHCP address in network byte order (0 = none). _lwIP/ethernetif.c overrides it.
+__attribute__((weak)) uint32_t Tahoe_NetIp(void) { return 0; }
+
+static void lcd_draw_ip(void)
+{
+    uint32_t ip = Tahoe_NetIp();
+    char b[24];
+    int n = 0;
+    const char *pre = ip ? "IP " : "IP none";
+    while (*pre) b[n++] = *pre++;
+    if (ip)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            unsigned v = (ip >> (8 * i)) & 0xFF;
+            if (v >= 100) b[n++] = '0' + v / 100;
+            if (v >= 10) b[n++] = '0' + (v / 10) % 10;
+            b[n++] = '0' + v % 10;
+            if (i < 3) b[n++] = '.';
+        }
+    }
+    b[n] = 0;
+    Lcd_Fill(0, LCD_H - 20, LCD_W - 1, LCD_H - 1, Lcd_Rgb(0, 0, 48));
+    Lcd_Text(8, LCD_H - 20, b, Lcd_Rgb(0, 255, 255));
+}
+
 void Lcd_Present(void)
 {
+    lcd_draw_ip();
     lcd_clean_fb();
     LCDC_LSSAR = (uint32_t)(uintptr_t)lcd_fb;
 }
