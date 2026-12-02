@@ -167,6 +167,7 @@ void Lcd_Banner(const char *line1, const char *line2)
     Lcd_Fill(0, 0, LCD_W - 1, 3, Lcd_Rgb(0, 200, 0));
     Lcd_Text(8, 20, line1, Lcd_Rgb(255, 255, 255));
     Lcd_Text(8, 44, line2, Lcd_Rgb(255, 255, 0));
+    { uint32_t cr; __asm volatile("mrc p15, 0, %0, c1, c0, 0" : "=r"(cr)); Lcd_Text(8, 68, (cr & 5) == 5 ? "[mmu] MMU+Dcache ON" : "[mmu] MMU off", Lcd_Rgb(0, 255, 0)); }
     Lcd_Present();
     Lcd_SetBacklight(1);
 }

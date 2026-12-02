@@ -31,6 +31,14 @@ if(TAHOE_RAM_DEPLOY)
     set(TAHOE_RAM_DEPLOY_DEF NETMICRO_RAM_DEPLOY)
 endif()
 
+# TAHOE_MMU=ON: nanoCLR enables the MMU (1 MB identity sections) and the data cache in start.S. SDRAM write-back, flash
+# write-through, I/O uncached, flash driver commands through an uncached alias. See docs/designs (MMU and D-cache).
+option(TAHOE_MMU "Tahoe-II nanoCLR runs with MMU and D-cache" OFF)
+set(TAHOE_MMU_DEF "")
+if(TAHOE_MMU)
+    set(TAHOE_MMU_DEF NETMICRO_MMU)
+endif()
+
 # No HAS_NANOBOOTER: the booter in flash is the stock Device Solutions TinyBooter, not a nanoBooter, so the
 # target must not advertise one (Capabilities, boot clipboard). Recovery stays the stock UART tool.
 nf_setup_target_build(
@@ -41,6 +49,7 @@ nf_setup_target_build(
         CPU_MC9328MXS
         NETMICRO_DISCOVERY_AFTER_LOAD
         ${TAHOE_RAM_DEPLOY_DEF}
+        ${TAHOE_MMU_DEF}
         # NETMICRO_HARD_CLR_REBOOT
 )
 

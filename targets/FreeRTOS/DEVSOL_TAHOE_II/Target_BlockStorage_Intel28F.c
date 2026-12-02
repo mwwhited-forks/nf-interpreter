@@ -79,7 +79,13 @@ MEMORY_MAPPED_NOR_BLOCK_CONFIG Device_BlockStorageConfig = {
 
 BlockStorageDevice Device_BlockStorage;
 
+#ifdef NETMICRO_MMU
+// With the MMU on, flash is mapped cacheable (write-through) at 0x10000000 for code and rodata. Commands and status
+// reads must bypass the data cache, so they go through an uncached alias of the same chip at +0x20000000 (see start.S).
+#define FLASH16(a) (*(volatile uint16_t *)((uint32_t)(a) + 0x20000000u))
+#else
 #define FLASH16(a) (*(volatile uint16_t *)(a))
+#endif
 
 // ---- cache maintenance (ARM920T, by set/way) ----
 __attribute__((section(".ramfunc"), noinline, unused)) static void prvCleanInvalidateCaches(void)
