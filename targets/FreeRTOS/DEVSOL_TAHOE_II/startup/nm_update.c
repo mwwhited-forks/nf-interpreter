@@ -147,6 +147,23 @@ RAMF static void nmuReset(void)
     }
 }
 
+// Swap, drop the header and reset, all in RAM. NetMicro_ApplyStagedUpdate lives in the CLR range that nmuSwap
+// erases and rewrites, so returning into it after the swap fetches from the new (or erased) flash and aborts
+// (bug 0008). The original NETMF keeps SectionForFlashOperations in RAM for the same reason.
+RAMF static void nmuFinish(uint32_t size)
+{
+    for (int attempt = 0; attempt < 3; attempt++)
+    {
+        if (nmuSwap(size))
+        {
+            break;
+        }
+    }
+    // success or not, clear the header so a bad image cannot loop; a failed swap needs JTAG recovery anyway
+    nmuClearHeader();
+    nmuReset();
+}
+
 // Run once per boot from start.S, after .data (incl. .ramfunc) is in RAM and .bss is clear.
 void NetMicro_ApplyStagedUpdate(void)
 {
@@ -170,14 +187,5 @@ void NetMicro_ApplyStagedUpdate(void)
         nmuClearHeader();
         nmuReset();
     }
-    for (int attempt = 0; attempt < 3; attempt++)
-    {
-        if (nmuSwap(c.size))
-        {
-            break;
-        }
-    }
-    // success or not, clear the header so a bad image cannot loop; a failed swap needs JTAG recovery anyway
-    nmuClearHeader();
-    nmuReset();
+    nmuFinish(c.size); // never returns: flash code is gone once the CLR range is erased
 }
