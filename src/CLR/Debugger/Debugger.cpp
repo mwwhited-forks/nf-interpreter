@@ -2055,6 +2055,25 @@ bool CLR_DBG_Debugger::Debugging_Execution_Breakpoints(WP_Message *msg)
         cmd->m_data,
         (msg->m_header.m_size - sizeof(cmd->m_flags)) / sizeof(CLR_DBG_Commands::Debugging_Execution_BreakpointDef));
 
+#if defined(NETMICRO_DISCOVERY_AFTER_LOAD) && defined(NANOCLR_ENABLE_SOURCELEVELDEBUGGING)
+    // NetMicro: the assemblies are already loaded when the host installs its event mask (Load() runs before the
+    // debugger attaches). Visual Studio only reads the assembly list on an AssembliesLoaded hit in its launch path,
+    // so without one it builds the first thread with no assemblies and fails with a NullReference. Replay it.
+    if (g_netmicroLoadDone)
+    {
+        size_t count = (msg->m_header.m_size - sizeof(cmd->m_flags)) / sizeof(CLR_DBG_Commands::Debugging_Execution_BreakpointDef);
+
+        for (size_t i = 0; i < count; i++)
+        {
+            if (cmd->m_data[i].m_flags & CLR_DBG_Commands::Debugging_Execution_BreakpointDef::c_ASSEMBLIES_LOADED)
+            {
+                g_CLR_RT_ExecutionEngine.Breakpoint_Assemblies_Loaded();
+                break;
+            }
+        }
+    }
+#endif
+
     WP_ReplyToCommand(msg, true, false, NULL, 0);
 
     return true;
