@@ -33,7 +33,7 @@
 #define SR_LOCK_E  (1u << 1)
 
 #define MAX_REGIONS 4
-#define MAX_RANGES  4
+#define MAX_RANGES  6
 
 // logical map: byte offsets from FLASH_BASE (layout of the stock 4.x firmware, see docs)
 typedef struct
@@ -45,7 +45,8 @@ typedef struct
 
 static const LogicalArea s_areas[] = {
     {0x000000, 0x020000, BlockRange_BLOCKTYPE_BOOTSTRAP},
-    {0x020000, 0x1A0000, BlockRange_BLOCKTYPE_CODE},
+    {0x020000, 0x0E0000, BlockRange_BLOCKTYPE_CODE},
+    {0x0E0000, 0x1A0000, BlockRange_BLOCKTYPE_UPDATE}, // staged nanoCLR update (startup/nm_update.c)
     {0x1A0000, 0x3D0000, BlockRange_BLOCKTYPE_DEPLOYMENT},
     {0x3F0000, 0x400000, BlockRange_BLOCKTYPE_CONFIG},
 };

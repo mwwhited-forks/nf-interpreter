@@ -645,7 +645,8 @@ bool CLR_DBG_Debugger::CheckPermission(ByteAddress address, int mode)
             }
             break;
         case AccessMemory_Write:
-            if (BlockRange_IsDeployment(range) || BlockRange_IsConfig(range))
+            if (BlockRange_IsDeployment(range) || BlockRange_IsConfig(range) ||
+                range.RangeType == BlockRange_BLOCKTYPE_UPDATE)
             {
                 hasPermission = true;
             }

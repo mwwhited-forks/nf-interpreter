@@ -168,7 +168,13 @@ _start:
     mcr   p15, 0, r0, c7, c10, 4    /* drain write buffer */
     mcr   p15, 0, r0, c7, c5, 0     /* invalidate I-cache */
 10:
-
+    /* Apply a staged nanoCLR update (flash-linked image only; no-op when no valid header). */
+    ldr   r0, =_vectors
+    ldr   r1, =0x10000000
+    cmp   r0, r1
+    bcc   12f
+    bl    NetMicro_ApplyStagedUpdate
+12:
     bl    main
 vFault:
     b     vFault

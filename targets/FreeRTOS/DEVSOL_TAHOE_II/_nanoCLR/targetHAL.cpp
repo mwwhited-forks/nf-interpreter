@@ -53,7 +53,7 @@ extern "C" void Lcd_Banner(const char *, const char *);
 
 void nanoHAL_Initialize()
 {
-    Lcd_Banner("nanoFramework on Tahoe-II", "nanoCLR starting (heap clear ~20 s)");
+    Lcd_Banner("nanoFramework on Tahoe-II", "[boot] build " __TIME__ " nanoCLR starting");
     HAL_CONTINUATION::InitializeList();
     HAL_COMPLETION ::InitializeList();
 

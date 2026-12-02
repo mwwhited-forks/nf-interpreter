@@ -1,6 +1,6 @@
 /* NetMicro, MIT licence. Tahoe-II nanoCLR linker script, flash-resident (placeholder layout, see docs). */
 MEMORY {
-  FLASH (rx)  : ORIGIN = 0x10020000, LENGTH = 0x00180000
+  FLASH (rx)  : ORIGIN = 0x10020000, LENGTH = 0x000C0000
   RAM   (rwx) : ORIGIN = 0x08000000, LENGTH = 0x00700000
 }
 ENTRY(_start)
