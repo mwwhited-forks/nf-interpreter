@@ -58,11 +58,48 @@ static void SetIcr(GPIO_PIN pin, uint32_t code)
     *r = (*r & ~(3u << sh)) | (code << sh);
 }
 
+// Port D level-low hook for the ENC28J60 INT line (PD8), used by the lwIP netif. The pin is masked in the
+// ISR and re-armed by Tahoe_PortD_LevelRearm once the task has drained the source.
+static uint32_t portDHookMask;
+static void (*portDHook)(void);
+static void PortDIrq(void);
+
+extern "C" void Tahoe_PortD_LevelLowEnable(uint32_t bit, void (*fn)(void))
+{
+    GPIO_PIN pin = 96 + bit;
+    portDHook = fn;
+    portDHookMask = 1u << bit;
+    *Reg(pin, GPIO_GIUS) |= Bit(pin);
+    *Reg(pin, GPIO_DDIR) &= ~Bit(pin);
+    SetIcr(pin, 3);
+    *Reg(pin, GPIO_ISR) = Bit(pin);
+    *Reg(pin, GPIO_IMR) |= Bit(pin);
+    vPortRegisterIrq(portIrqNumber[3], PortDIrq);
+}
+
+extern "C" void Tahoe_PortD_LevelRearm(void)
+{
+    GPIO_PIN pin = 96 + 8;
+    uint32_t b = portDHookMask;
+    SetIcr(pin, 3);
+    *Reg(pin, GPIO_ISR) = b;
+    *Reg(pin, GPIO_IMR) |= b;
+}
+
 static void PortIrq(uint32_t port)
 {
     uint32_t base = port * 32;
     volatile uint32_t *isr = (volatile uint32_t *)(GPIO_BASE + port * GPIO_PORT_SIZE + GPIO_ISR);
     uint32_t pending = *isr;
+    if (port == 3 && portDHook != NULL && (pending & portDHookMask))
+    {
+        // The line is not gated by IMR alone: also make the level condition false (INT low -> wait for high)
+        // so the ISR flag can be cleared, otherwise the interrupt re-enters forever.
+        GPIO_PIN pin = 96 + 8;
+        *Reg(pin, GPIO_IMR) &= ~portDHookMask;
+        SetIcr(pin, (*Reg(pin, GPIO_SSR) & portDHookMask) ? 3 : 2);
+        portDHook();
+    }
     *isr = pending;
     for (uint32_t b = 0; b < 32 && pending; b++)
     {

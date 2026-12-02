@@ -9,6 +9,7 @@ extern "C"
 #endif
     // Reset and configure the chip, set the MAC, enable receive. Returns the EREVID (non-zero) or 0 on failure.
     int Enc28j60_Init(const uint8_t mac[6]);
+    uint32_t Enc28j60_DebugRegs(void);
     int Enc28j60_LinkUp(void);              // PHSTAT2.LSTAT
     int Enc28j60_IntAsserted(void);         // PD8 low
     int Enc28j60_PacketsPending(void);      // EPKTCNT

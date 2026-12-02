@@ -215,6 +215,14 @@ void Enc28j60_SetFilter(uint8_t erxfcon)
     Tahoe_Spi1_Unlock();
 }
 
+uint32_t Enc28j60_DebugRegs(void)
+{
+    Tahoe_Spi1_Lock();
+    uint32_t v = rcr(0x1B) | (rcr(0x1C) << 8) | (rcr(0x1D) << 16) | ((uint32_t)rcr(EPKTCNT) << 24);
+    Tahoe_Spi1_Unlock();
+    return v; // EIE | EIR<<8 | ESTAT<<16 | EPKTCNT<<24
+}
+
 int Enc28j60_LinkUp(void)
 {
     Tahoe_Spi1_Lock();

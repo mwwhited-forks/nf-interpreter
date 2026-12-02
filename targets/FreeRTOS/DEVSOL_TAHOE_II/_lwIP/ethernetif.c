@@ -18,6 +18,7 @@
 
 #include "FreeRTOS.h"
 #include "task.h"
+#include "semphr.h"
 
 #include "tahoe_spi1.h"
 #include "tahoe_enc28j60.h"
@@ -103,28 +104,68 @@ static void update_status(struct netif *netif)
     g_tahoeNet.leaseSec = d && d->state == 10 /* DHCP_STATE_BOUND */ ? d->offered_t0_lease : 0;
 }
 
+// PD8 (ENC28J60 INT, active low) is a level interrupt: the port D ISR masks it and wakes the rx task.
+extern void Tahoe_PortD_LevelLowEnable(uint32_t bit, void (*fn)(void));
+extern void Tahoe_PortD_LevelRearm(void);
+static SemaphoreHandle_t s_rxSem;
+volatile uint32_t g_enc28j60Irqs, g_enc28j60Timeouts;
+
+static void rx_isr(void)
+{
+    BaseType_t woken = pdFALSE;
+    g_enc28j60Irqs++;
+    xSemaphoreGiveFromISR(s_rxSem, &woken);
+    portYIELD_FROM_ISR(woken);
+}
+
 static void rx_task(void *arg)
 {
     struct netif *netif = (struct netif *)arg;
     uint32_t tick = 0;
+    uint32_t lastHk = 0;
     int link = 0;
     uint32_t firstLease = 0;
+    Tahoe_PortD_LevelLowEnable(8, rx_isr);
     for (;;)
     {
-        // INT (PD8) follows pending packets; also look every 50 ms in case an edge was missed.
-        if (Enc28j60_IntAsserted() || (tick % 50) == 0)
+        // Sleep until PD8 fires. The 1 s timeout is housekeeping (link, DHCP release) and a counted safety net.
+        if (xSemaphoreTake(s_rxSem, pdMS_TO_TICKS(1000)) != pdTRUE)
+        {
+            g_enc28j60Timeouts++;
+        }
+        for (;;)
         {
             struct pbuf *p;
+            int got = 0;
             while ((p = low_level_input()) != NULL)
             {
+                got = 1;
                 if (netif->input(p, netif) != ERR_OK)
                 {
                     pbuf_free(p);
                 }
             }
+            if (!got && Enc28j60_IntAsserted())
+            {
+                // INT low but nothing to read: record the chip state and back off so a stuck line cannot starve the CLR
+                g_tahoeNet.sockTest[0] = Enc28j60_DebugRegs();
+                g_tahoeNet.sockTest[1]++;
+                vTaskDelay(pdMS_TO_TICKS(20));
+            }
+            Tahoe_PortD_LevelRearm();
+            if (!Enc28j60_IntAsserted())
+            {
+                break;
+            }
+            if (!got)
+            {
+                break;
+            }
         }
-        if ((tick % 1000) == 0)
+        tick = xTaskGetTickCount();
+        if ((tick - lastHk) >= 1000)
         {
+            lastHk = tick;
             int up = Enc28j60_LinkUp();
             if (up && !link)
             {
@@ -155,8 +196,6 @@ static void rx_task(void *arg)
                 g_tahoeNet.released++;
             }
         }
-        tick++;
-        vTaskDelay(1);
     }
 }
 
@@ -179,7 +218,8 @@ err_t ethernetif_init(struct netif *netif)
 #if LWIP_IPV6
     netif->output_ip6 = ethip6_output;
 #endif
-    if (xTaskCreate(rx_task, "enc28j60", 512, netif, 3, NULL) != pdPASS)
+    s_rxSem = xSemaphoreCreateBinary();
+    if (s_rxSem == NULL || xTaskCreate(rx_task, "enc28j60", 512, netif, 3, NULL) != pdPASS)
     {
         return ERR_MEM;
     }
