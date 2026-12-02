@@ -30,8 +30,6 @@
 
 volatile tahoe_net_status_t g_tahoeNet = {.magic = 0x4E454854 /* "THEN" */};
 
-uint32_t Tahoe_NetIp(void) { return g_tahoeNet.ip; }
-
 static struct netif *s_netif;
 static uint8_t s_mac[6];
 
