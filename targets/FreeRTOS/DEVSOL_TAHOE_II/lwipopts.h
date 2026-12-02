@@ -20,6 +20,8 @@
 #define LWIP_STATS 1
 #define PBUF_POOL_SIZE 24
 #define PBUF_POOL_BUFSIZE 640
+// lwIP's computed default (7 here) ran out once TCP sockets were active; the assert then parked the CPU until the watchdog fired (bug 0009)
+#define MEMP_NUM_SYS_TIMEOUT 24
 
 // no libc rand(): xorshift seeded in nf_lwipthread.c; assert parks the CPU (ARMv4T has no BKPT)
 #include <stdint.h>
