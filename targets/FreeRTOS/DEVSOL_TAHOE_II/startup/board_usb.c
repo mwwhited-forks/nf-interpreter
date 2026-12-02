@@ -181,6 +181,7 @@ static const u8 str2[26] = { 26, 3, 'T',0,'a',0,'h',0,'o',0,'e',0,'-',0,'I',0,'I
 static const u8 line_coding[7] = { 0x00, 0xC2, 0x01, 0x00, 0, 0, 8 };   /* 115200 8N1 */
 
 static volatile int tx_busy, tx_zlp, tx_last_full, rx_masked;
+static volatile u32 txh, txt;                          /* defined with the other ring indices below */
 static volatile int dev_suspended;
 static u8 stat_buf[2], cfg_buf[1], iface_buf[1];
 
@@ -243,6 +244,9 @@ static int handle_setup(const u8 *s)
         S.line_coding_sets++;
     } else if (type == 0x21 && req == 0x22) {              /* CDC SET_CONTROL_LINE_STATE */
         S.ctrl_line_state = value;
+        /* The host opened or closed the port: whatever the device queued for the previous session is stale, and a
+           leftover partial frame in front of the first reply desynchronises the host's parser. Drop it. */
+        txt = txh; tx_busy = 0; tx_zlp = 0; EP_STAT(EP_IN) |= ES_FLUSH; g_usbDbg[3] += 0x10000;
     }
     if (data) {
         ctl_total = dlen > len ? len : dlen;
@@ -365,7 +369,7 @@ static void usb_task(void *p)
     (void)p;
     if (usb_start()) { g_usbDbg[0] = 0xDEAD; vTaskDelete(NULL); }
     for (u32 n = 47; n <= 53; n++) vPortRegisterIrq(n, usb_isr);
-    u32 dead = 0;
+    u32 dead = 0, txstuck = 0;
     for (;;) {
         /* Self-heal: the controller was seen with CTRL_ENA clear and every interrupt masked (the device vanished from
            the bus while the software state looked healthy). Re-run the whole init, which re-attaches to the host. */
@@ -383,6 +387,10 @@ static void usb_task(void *p)
             EP_MASK(EP_OUT) = ~(EI_FIFO_ERROR | EI_EOT | EI_EOF);
             rx_masked = 0;
         }
+        /* TX watchdog: a transfer whose IN EOF never arrives (host stopped reading, or the interrupt was lost) must not
+           block transmit forever. After 250 ms flush the IN FIFO and let the next poll start fresh. */
+        if (tx_busy) { if (++txstuck >= 250) { EP_STAT(EP_IN) |= ES_FLUSH; tx_busy = 0; tx_zlp = 0; txstuck = 0; g_usbDbg[3]++; } }
+        else txstuck = 0;
         bulk_poll();                    /* starts transmission of queued bytes */
         taskEXIT_CRITICAL();
         vTaskDelay(1);

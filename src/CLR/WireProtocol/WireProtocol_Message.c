@@ -341,6 +341,7 @@ struct WpCmdTraceEntry
 volatile struct WpCmdTraceEntry g_wpCmdTrace[64];
 volatile uint32_t g_wpCmdTraceIndex = 0;
 volatile uint32_t g_wpReplyTrace = 0;
+extern volatile uint32_t g_wpTxMsgs; /* messages transmitted, counted by the target HAL */
 volatile uint32_t g_wpBadCount = 0;
 
 void WP_Message_Process()
@@ -463,7 +464,7 @@ void WP_Message_Process()
                     g_wpCmdTrace[g_wpCmdTraceIndex % 64].flags = _inboundMessage.m_header.m_flags;
                     g_wpCmdTrace[g_wpCmdTraceIndex % 64].size = _inboundMessage.m_header.m_size;
                     g_wpCmdTrace[g_wpCmdTraceIndex % 64].timeLow = (uint32_t)HAL_Time_CurrentSysTicks();
-                    g_wpCmdTrace[g_wpCmdTraceIndex % 64].txCount = g_wpReplyTrace;
+                    g_wpCmdTrace[g_wpCmdTraceIndex % 64].txCount = g_wpTxMsgs;
                     g_wpCmdTrace[g_wpCmdTraceIndex % 64].badCount = g_wpBadCount;
                     g_wpCmdTraceIndex++;
 
