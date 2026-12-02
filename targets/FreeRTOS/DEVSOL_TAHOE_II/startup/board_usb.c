@@ -176,7 +176,7 @@ static const u8 cfg_desc[67] = {
     7, 5, 0x80 | EP_IN, 0x02, 64, 0, 0                                /* bulk IN */
 };
 static const u8 str0[4] = { 4, 3, 0x09, 0x04 };
-static const u8 str1[18] = { 18, 3, 'N',0,'e',0,'t',0,'M',0,'i',0,'c',0,'r',0,'o',0 };
+static const u8 str1[34] = { 34, 3, 'D',0,'e',0,'v',0,'i',0,'c',0,'e',0,' ',0,'S',0,'o',0,'l',0,'u',0,'t',0,'i',0,'o',0,'n',0,'s',0 };   /* manufacturer string: "Device Solutions" */
 static const u8 str2[26] = { 26, 3, 'T',0,'a',0,'h',0,'o',0,'e',0,'-',0,'I',0,'I',0,' ',0,'C',0,'D',0,'C',0 };
 static const u8 line_coding[7] = { 0x00, 0xC2, 0x01, 0x00, 0, 0, 8 };   /* 115200 8N1 */
 
