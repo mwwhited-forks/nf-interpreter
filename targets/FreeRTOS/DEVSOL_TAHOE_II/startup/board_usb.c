@@ -399,8 +399,10 @@ int BoardUsb_TryGetByte(void)
 void BoardUsb_PutByte(u8 b)
 {
     for (;;) {
-        u32 nh = (txh + 1) & (TXN - 1);
-        if (nh != txt) { txr[txh] = b; txh = nh; return; }
+        taskENTER_CRITICAL();                /* reserve + store atomically: a preempting producer must not rewind txh */
+        u32 h = txh, nh = (h + 1) & (TXN - 1);
+        if (nh != txt) { txr[h] = b; txh = nh; taskEXIT_CRITICAL(); return; }
+        taskEXIT_CRITICAL();
         if (!S.configured) return;       /* nobody listening: drop */
         vTaskDelay(1);
     }

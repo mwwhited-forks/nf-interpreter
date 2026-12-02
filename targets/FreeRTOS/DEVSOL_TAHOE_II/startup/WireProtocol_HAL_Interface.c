@@ -3,6 +3,7 @@
 //
 #include "FreeRTOS.h"
 #include "task.h"
+#include "semphr.h"
 #include <nanoHAL_v2.h>
 #include <WireProtocol.h>
 #include <WireProtocol_Message.h>
@@ -54,9 +55,28 @@ void WP_ReceiveBytes(uint8_t **ptr, uint32_t *size)
     }
 }
 
+/* Several tasks transmit (the receiver thread replies, the CLR thread announces itself and posts events). Without
+ * a lock their bytes interleave and, worse, race on the USB ring indices (txh went backwards, txt overtook it, and the
+ * host lost replies). One recursive mutex per message keeps every message contiguous. */
+static SemaphoreHandle_t s_txLock;
+
 uint8_t WP_TransmitMessage(WP_Message *message)
 {
     g_wpTxMsgs++;
+    bool locked = false;
+    if (xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED)
+    {
+        if (s_txLock == NULL)
+        {
+            taskENTER_CRITICAL();
+            if (s_txLock == NULL)
+            {
+                s_txLock = xSemaphoreCreateRecursiveMutex();
+            }
+            taskEXIT_CRITICAL();
+        }
+        locked = s_txLock != NULL && xSemaphoreTakeRecursive(s_txLock, portMAX_DELAY) == pdTRUE;
+    }
     // Reply on USB once the host has talked over it, else on the UART. If the application owns UART1 and USB is not
     // active there is no debug link, so the reply is dropped rather than written into the application's data.
     void (*put)(uint8_t);
@@ -70,6 +90,10 @@ uint8_t WP_TransmitMessage(WP_Message *message)
     }
     else
     {
+        if (locked)
+        {
+            xSemaphoreGiveRecursive(s_txLock);
+        }
         return true;
     }
     const uint8_t *p = (const uint8_t *)&message->m_header;
@@ -83,6 +107,10 @@ uint8_t WP_TransmitMessage(WP_Message *message)
         {
             put(message->m_payload[i]);
         }
+    }
+    if (locked)
+    {
+        xSemaphoreGiveRecursive(s_txLock);
     }
     return true;
 }

@@ -377,6 +377,17 @@ bool CLR_DBG_Debugger::Monitor_Ping(WP_Message *msg)
     //
     CLR_EE_DBG_SET(Enabled);
 
+#if defined(NETMICRO_DISCOVERY_AFTER_LOAD)
+    // NetMicro: stay silent until the deployed assemblies are loaded (~2 s on ARM9). The receiver thread outranks
+    // the CLR thread, so answering earlier let the host connect and query an empty assembly list; a blocked
+    // reply instead outlived the host timeout. The host retries pings, and Debugger_Discovery() announces the CLR
+    // once Load() is done.
+    if (!g_netmicroLoadDone)
+    {
+        return true;
+    }
+#endif
+
     if ((msg->m_header.m_flags & WP_Flags_c_Reply) == 0)
     {
         Monitor_Ping_Reply cmdReply;
@@ -3390,15 +3401,6 @@ bool CLR_DBG_Debugger::Debugging_TypeSys_Assemblies(WP_Message *msg)
     CLR_RT_Assembly_Index assemblies[CLR_RT_TypeSystem::c_MaxAssemblies];
 
     memset(assemblies, 0, sizeof(assemblies));
-
-#if defined(NETMICRO_DISCOVERY_AFTER_LOAD)
-    // NetMicro: the receiver thread outranks the CLR thread, so a host query during the ~2 s assembly load saw a
-    // partial or empty list. Hold the reply until Load() finishes (bounded: 10 s).
-    for (int waited = 0; !g_netmicroLoadDone && waited < 10000; waited += 10)
-    {
-        OS_DELAY(10);
-    }
-#endif
 
     NANOCLR_FOREACH_ASSEMBLY(g_CLR_RT_TypeSystem)
     {
