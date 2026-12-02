@@ -369,6 +369,8 @@ struct Settings
     }
 };
 
+extern "C" { volatile int g_netmicroLoadDone = 0; }
+
 static Settings s_ClrSettings;
 
 void ClrStartup(CLR_SETTINGS params)
@@ -404,7 +406,13 @@ void ClrStartup(CLR_SETTINGS params)
 
         if (SUCCEEDED(hr = s_ClrSettings.Initialize(params)))
         {
+#if defined(NETMICRO_DISCOVERY_AFTER_LOAD)
+            g_netmicroLoadDone = 0;
+#endif
             hr = s_ClrSettings.Load();
+#if defined(NETMICRO_DISCOVERY_AFTER_LOAD)
+            g_netmicroLoadDone = 1;
+#endif
 
 #if defined(NETMICRO_DISCOVERY_AFTER_LOAD)
             // NetMicro: announce the CLR to the debugger host only once the deployed assemblies are loaded. The host

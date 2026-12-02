@@ -6,6 +6,9 @@
 
 #include <nanoCLR_Runtime.h>
 #include <nanoCLR_Debugging.h>
+#include <nanoHAL_v2.h>
+
+extern "C" volatile int g_netmicroLoadDone;
 #include <WireProtocol.h>
 #include <WireProtocol_Message.h>
 #include <WireProtocol_MonitorCommands.h>
@@ -3387,6 +3390,15 @@ bool CLR_DBG_Debugger::Debugging_TypeSys_Assemblies(WP_Message *msg)
     CLR_RT_Assembly_Index assemblies[CLR_RT_TypeSystem::c_MaxAssemblies];
 
     memset(assemblies, 0, sizeof(assemblies));
+
+#if defined(NETMICRO_DISCOVERY_AFTER_LOAD)
+    // NetMicro: the receiver thread outranks the CLR thread, so a host query during the ~2 s assembly load saw a
+    // partial or empty list. Hold the reply until Load() finishes (bounded: 10 s).
+    for (int waited = 0; !g_netmicroLoadDone && waited < 10000; waited += 10)
+    {
+        OS_DELAY(10);
+    }
+#endif
 
     NANOCLR_FOREACH_ASSEMBLY(g_CLR_RT_TypeSystem)
     {
