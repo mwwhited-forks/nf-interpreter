@@ -72,6 +72,26 @@ static int sdramTest(void)
     return 0;
 }
 
+// nanoCLR image check: vector 0 is "ldr pc, [pc, #off]" (0xE59FF0xx), the reset address it loads lies inside the
+// nanoCLR flash range, and the first word at that address is programmed. An erased or half-erased image fails.
+// It cannot see a truncated body: the image carries no size or CRC (the update header holds them separately).
+#define NANOCLR_FLASH_END (NANOCLR_FLASH_BASE + 0x000C0000u)
+static int clrImageLooksValid(void)
+{
+    uint32_t v0 = REG32(NANOCLR_FLASH_BASE);
+    if ((v0 & 0xFFFFF000u) != 0xE59FF000u)
+    {
+        return 0;
+    }
+    uint32_t entry = REG32(NANOCLR_FLASH_BASE + 8u + (v0 & 0xFFFu));
+    if (entry < NANOCLR_FLASH_BASE || entry >= NANOCLR_FLASH_END || (entry & 3u))
+    {
+        return 0;
+    }
+    uint32_t w = REG32(entry);
+    return w != 0xFFFFFFFFu && w != 0u;
+}
+
 int main(void)
 {
 #ifdef NETMICRO_BOOT_LOG
@@ -92,8 +112,7 @@ int main(void)
 
 #ifdef NETMICRO_BOOT_CLR
     // Image check: erased flash reads 0xFFFFFFFF; the nanoCLR vector 0 is a branch or ldr pc.
-    uint32_t first = REG32(NANOCLR_FLASH_BASE);
-    if (first != 0xFFFFFFFFu && first != 0u)
+    if (clrImageLooksValid())
     {
         putStr("Starting nanoCLR\r\n");
         ((void (*)(void))NANOCLR_FLASH_BASE)();
