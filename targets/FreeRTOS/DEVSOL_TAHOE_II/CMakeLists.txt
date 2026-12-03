@@ -41,6 +41,30 @@ endif()
 
 # No HAS_NANOBOOTER: the booter in flash is the stock Device Solutions TinyBooter, not a nanoBooter, so the
 # target must not advertise one (Capabilities, boot clipboard). Recovery stays the stock UART tool.
+# TAHOE_NANOBOOTER=ON builds the flash-resident nanoBooter (with TAHOE_COLD_START) for the bootloader-init work.
+# Default OFF: the shipped image must not advertise a nanoBooter while the stock TinyBooter is on the board.
+option(TAHOE_NANOBOOTER "build nanoBooter (bootloader replacement bench work)" OFF)
+if(TAHOE_NANOBOOTER)
+nf_setup_target_build(
+    HAS_NANOBOOTER
+
+    BOOTER_LINKER_FILE
+        IMXS
+
+    BOOTER_EXTRA_COMPILE_DEFINITIONS
+        CPU_MC9328MXS
+
+    CLR_LINKER_FILE
+        IMXS
+
+    CLR_EXTRA_COMPILE_DEFINITIONS
+        CPU_MC9328MXS
+        NETMICRO_DISCOVERY_AFTER_LOAD
+        ${TAHOE_RAM_DEPLOY_DEF}
+        ${TAHOE_MMU_DEF}
+        # NETMICRO_HARD_CLR_REBOOT
+)
+else()
 nf_setup_target_build(
     CLR_LINKER_FILE
         IMXS
@@ -52,4 +76,5 @@ nf_setup_target_build(
         ${TAHOE_MMU_DEF}
         # NETMICRO_HARD_CLR_REBOOT
 )
+endif()
 
