@@ -43,7 +43,7 @@ endif()
 # target must not advertise one (Capabilities, boot clipboard). Recovery stays the stock UART tool.
 # TAHOE_NANOBOOTER=ON builds the flash-resident nanoBooter (with TAHOE_COLD_START) for the bootloader-init work.
 # Default OFF: the shipped image must not advertise a nanoBooter while the stock TinyBooter is on the board.
-option(TAHOE_NANOBOOTER "build nanoBooter (bootloader replacement bench work)" OFF)
+option(TAHOE_NANOBOOTER "build nanoBooter (bootloader replacement)" ON)
 if(TAHOE_NANOBOOTER)
 nf_setup_target_build(
     HAS_NANOBOOTER

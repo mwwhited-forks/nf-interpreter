@@ -2,9 +2,11 @@
 MEMORY {
   FLASH (rx)  : ORIGIN = 0x10000000, LENGTH = 0x00020000
   RAM   (rwx) : ORIGIN = 0x08000000, LENGTH = 0x00700000
+  BOOTCLPBRD (rwx) : ORIGIN = 0x087FF000, LENGTH = 0x100
 }
 ENTRY(_start)
 SECTIONS {
+  .boot_clipboard_section (NOLOAD) : { KEEP(*(.boot_clipboard*)) } > BOOTCLPBRD
   .text : { KEEP(*(.vectors)) *(.text.start) *(.text*) *(.rodata*) *(.glue_7*) *(.vfp11_veneer) . = ALIGN(4); } > FLASH
   .ARM.exidx : { *(.ARM.exidx*) } > FLASH
   _sidata = LOADADDR(.data);

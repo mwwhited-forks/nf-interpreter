@@ -13,6 +13,7 @@
 
 int main(void)
 {
+    InitBootClipboard();
     BoardUart_Init(115200);
     BoardUart_EnableRxIrq();
 

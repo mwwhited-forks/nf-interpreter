@@ -100,6 +100,19 @@ static int clrImageLooksValid(void)
     return w != 0xFFFFFFFFu && w != 0u;
 }
 
+// Boot clipboard (nanoFramework BootClipboard, linker section .boot_clipboard at 0x087FF000, same in nanoCLR): nanoCLR writes
+// BootRequest_NanoBooter (1) here on "Reboot EnterNanoBooter" and resets; the booter then stays resident instead of jumping.
+__attribute__((unused)) static int stayRequested(void)
+{
+    volatile uint32_t *c = (volatile uint32_t *)0x087FF000u;
+    if (c[0] == 0x4F41A583u && c[1] == 1u)
+    {
+        c[1] = 0; // consume the request
+        return 1;
+    }
+    return 0;
+}
+
 int main(void)
 {
 #ifdef NETMICRO_BOOT_LOG
@@ -120,7 +133,8 @@ int main(void)
 
 #ifdef NETMICRO_BOOT_CLR
     // Image check: erased flash reads 0xFFFFFFFF; the nanoCLR vector 0 is a branch or ldr pc.
-    if (clrImageLooksValid())
+    int stay = stayRequested();
+    if (!stay && clrImageLooksValid())
     {
         putStr("Starting nanoCLR\r\n");
         ((void (*)(void))NANOCLR_FLASH_BASE)();

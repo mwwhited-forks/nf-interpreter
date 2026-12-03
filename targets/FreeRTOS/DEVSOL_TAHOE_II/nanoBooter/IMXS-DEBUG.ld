@@ -3,9 +3,11 @@
 MEMORY {
   VEC (rx)  : ORIGIN = 0x08700000, LENGTH = 0x00000100
   RAM (rwx) : ORIGIN = 0x08000000, LENGTH = 0x00700000
+  BOOTCLPBRD (rwx) : ORIGIN = 0x087FF000, LENGTH = 0x100
 }
 ENTRY(_start)
 SECTIONS {
+  .boot_clipboard_section (NOLOAD) : { KEEP(*(.boot_clipboard*)) } > BOOTCLPBRD
   .vectors : { KEEP(*(.vectors)) } > VEC
   .text : { *(.text.start) *(.text*) *(.rodata*) *(.glue_7*) *(.vfp11_veneer) . = ALIGN(4); } > RAM
   .ARM.exidx : { *(.ARM.exidx*) } > RAM
