@@ -16,7 +16,13 @@ option(TAHOE_BOOT_CLR "nanoBooter chains to nanoCLR at 0x10020000 when an image 
 # TAHOE_BOOT_LOG=ON: nanoBooter prints a banner and register dump on UART1 (COM1, DB9 J3, 115200). Default OFF so the
 # shipped booter leaves UART1 untouched for applications and the debugger; bench work turns it on.
 option(TAHOE_BOOT_LOG "nanoBooter writes a boot log to UART1" OFF)
+# TAHOE_BOOT_WP=ON: when no valid nanoCLR image is present (or the host asks), the booter stays resident and serves the
+# wire protocol over USB (COM23) and UART1, so the image can be written without JTAG.
+option(TAHOE_BOOT_WP "nanoBooter serves the wire protocol (USB and UART) when it stays" OFF)
 set(_boot_defs "")
+if(TAHOE_BOOT_WP)
+    list(APPEND _boot_defs NETMICRO_BOOT_WP)
+endif()
 if(TAHOE_BOOT_CLR)
     list(APPEND _boot_defs NETMICRO_BOOT_CLR)
 endif()
@@ -46,6 +52,17 @@ else()
 endif()
 list(APPEND NANOBOOTER_PROJECT_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../startup/board_uart.c")
 list(APPEND NANOBOOTER_PROJECT_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../startup/hooks.c")
+if(TAHOE_BOOT_WP)
+    list(APPEND NANOBOOTER_PROJECT_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../startup/board_usb.c")
+    list(APPEND NANOBOOTER_PROJECT_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../startup/WireProtocol_HAL_Interface.c")
+    list(APPEND NANOBOOTER_PROJECT_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../startup/watchdog.c")
+    # stock booter command table and monitor commands (Ping answers as NanoBooter), shared with the NXP target
+    list(APPEND NANOBOOTER_PROJECT_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../../NXP/_nanoBooter/WireProtocol_App_Interface.c")
+    list(APPEND NANOBOOTER_PROJECT_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/WireProtocol_MonitorCommands.c")
+    list(APPEND NANOBOOTER_PROJECT_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../Target_BlockStorage_Intel28F.c")
+    list(APPEND NANOBOOTER_PROJECT_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../startup/atomics.c")
+    list(APPEND NANOBOOTER_PROJECT_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../_nanoCLR/targetHAL_Power.c")
+endif()
 list(APPEND TARGET_FREERTOS_NANOBOOTER_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/../startup")
 
 # append include directory for debugger

@@ -6,6 +6,14 @@
 //
 #include <stdint.h>
 #include "board_uart.h"
+#ifdef NETMICRO_BOOT_WP
+#include "FreeRTOS.h"
+#include "task.h"
+#include <nanoHAL_v2.h>
+#include <WireProtocol_ReceiverThread.h>
+#include <nanoPAL_BlockStorage.h>
+#include "board_usb.h"
+#endif
 
 #define REG32(a) (*(volatile uint32_t *)(a))
 
@@ -118,6 +126,30 @@ int main(void)
         ((void (*)(void))NANOCLR_FLASH_BASE)();
     }
     putStr("No nanoCLR image\r\n");
+#endif
+
+#ifdef NETMICRO_BOOT_WP
+#define WPMARK(n) "wp: " n "\r\n"
+    // The cold-start vectors jump through a pointer table in SDRAM (coldstart.S VEC_TABLE); hand FreeRTOS its handlers,
+    // exactly as start.S does for the nanoCLR. The SDRAM test above overwrote the table, so fill it after the test.
+    extern void vPortYieldProcessor(void);
+    extern void vPortIrqEntry(void);
+    REG32(0x08700108u) = (uint32_t)vPortYieldProcessor;
+    REG32(0x08700118u) = (uint32_t)vPortIrqEntry;
+    // Stay resident: flash map for the memory commands, then USB + UART wire protocol (Ping answers as NanoBooter).
+    BoardUart_Init(115200);
+    putStr(WPMARK("uart"));
+    BoardUart_EnableRxIrq();
+    putStr(WPMARK("rxirq"));
+    BlockStorageList_Initialize();
+    putStr(WPMARK("bslist"));
+    BlockStorage_AddDevices();
+    putStr(WPMARK("bsdev"));
+    BoardUsb_Init();
+    putStr(WPMARK("usb"));
+    xTaskCreate(ReceiverThread, "ReceiverThread", 2048, NULL, configMAX_PRIORITIES - 1, NULL);
+    putStr(WPMARK("rxtask"));
+    vTaskStartScheduler();
 #endif
 
     for (;;)
