@@ -61,10 +61,10 @@
 #ifndef COLD_CS0_WRITE_PROTECT
 #define COLD_CS0_WRITE_PROTECT 1
 #endif
-/* Set to 1 to run the SDRAM init before the clock change (order recorded from the original
- * bootloader). Default is clocks first: the SDRAM then never sees a clock change. */
+/* 1 (default) runs the SDRAM init before the clock change, the order of the original Meridian_prestackinit.s and
+ * BootstrapCode_Clocks. Set 0 for clocks first (SDRAM never sees a clock change; unproven deviation). */
 #ifndef COLD_SDRAM_BEFORE_CLOCKS
-#define COLD_SDRAM_BEFORE_CLOCKS 0
+#define COLD_SDRAM_BEFORE_CLOCKS 1
 #endif
 /* Set to 1 to skip the SDRAM command sequence (RAM bench test: the code and the stack live in the SDRAM
  * that the stock bootloader already set up, so re-running the init would destroy them). */
@@ -80,6 +80,13 @@
 #ifndef COLD_JUMP_TO_CLR
 #define COLD_JUMP_TO_CLR 0
 #endif
+
+    /* original delay_200, as a macro: no stack exists yet, so no nested calls. Clobbers r3. */
+    .macro DELAY200
+    ldr   r3, =200
+    1:  subs  r3, r3, #1
+    bne   1b
+    .endm
 
     .arm
     .section .vectors, "ax"
@@ -148,6 +155,7 @@ _start:
     ldr   r0, =SYS_GPCR
     ldr   r1, =VAL_GPCR
     str   r1, [r0]
+    DELAY200                        /* original: delay after GPCR, before CSCR */
 
     /* Warm start (debugger run, WDOG reset): when both PLLs already hold the target values and the System PLL is
      * locked, leave the clocks alone. A restart stops HCLK for a moment, which is only wanted after a power-on reset. */
@@ -283,40 +291,36 @@ cold_sdram:
 #if COLD_SKIP_SDRAM
     bx    lr
 #endif
+    /* Sequence copied from the original Meridian_prestackinit.s (NETMF 4.3.1 PK), command for command:
+     * controller reset, precharge, 8 auto-refresh, mode register set (value on the address bus), normal mode,
+     * with delay_200 (200 loops) after each step. */
     ldr   r4, =SDRAMC_SDCTL0
     ldr   r5, =SDRAM_BASE
-
-    /* precharge all: command mode, then any access to the array. The exact A10 position depends on
-     * row/column/bank mapping, so touch the base and every address bit 9..14 once (extra precharges
-     * to idle banks are harmless). */
-    ldr   r0, =VAL_SD_PRE
+    ldr   r0, =0x80000000           /* SDRST: reset the SDRAM controller (SDCTL0 + 0x18) */
+    str   r0, [r4, #0x18]
+    DELAY200
+    ldr   r0, =VAL_SD_PRE           /* precharge all, then one read to issue it */
     str   r0, [r4]
     ldr   r0, [r5]
-    mov   r1, #(1 << 9)
-9:  ldr   r0, [r5, r1]
-    mov   r1, r1, lsl #1
-    cmp   r1, #(1 << 15)
-    bcc   9b
-
-    /* eight auto-refresh cycles */
-    ldr   r0, =VAL_SD_REF
+    DELAY200
+    ldr   r0, =VAL_SD_REF           /* eight auto-refresh cycles, one read each */
     str   r0, [r4]
     mov   r1, #8
 10: ldr   r0, [r5]
     subs  r1, r1, #1
     bne   10b
-
-    /* load mode register: value is carried on the address bus, the data is ignored */
-    ldr   r0, =VAL_SD_MODE
+    DELAY200
+    ldr   r0, =VAL_SD_MODE          /* load mode register: value is carried on the address bus, data ignored */
     str   r0, [r4]
     ldr   r1, =SDRAM_MODE_ADDR
-    mov   r0, #0
+    mvn   r0, #0                    /* the original writes 0xFFFFFFFF */
     str   r0, [r1]
-
-    /* normal operation with refresh enabled */
-    ldr   r0, =VAL_SD_NORMAL
+    DELAY200
+    ldr   r0, =VAL_SD_NORMAL        /* normal operation, refresh enabled */
     str   r0, [r4]
-    ldr   r2, =0x400                /* a few refresh periods before the first real access */
+    ldr   r0, [r5]
+    DELAY200
+    ldr   r2, =0x400                /* extra settle (not in the original) before the first real access */
 11: subs  r2, r2, #1
     bne   11b
     bx    lr
