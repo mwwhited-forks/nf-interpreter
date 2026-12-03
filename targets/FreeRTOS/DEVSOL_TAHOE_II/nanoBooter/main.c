@@ -23,6 +23,7 @@
 #define NANOCLR_FLASH_BASE 0x10020000u
 #endif
 
+#ifdef NETMICRO_BOOT_LOG
 static void putStr(const char *s)
 {
     while (*s)
@@ -47,6 +48,11 @@ static void putReg(const char *name, uint32_t addr)
     putHex(REG32(addr));
     putStr("\r\n");
 }
+#else
+// No boot log: UART1 stays untouched for the application and the debugger.
+#define putStr(s) ((void)0)
+#define putReg(n, a) ((void)0)
+#endif
 
 // SDRAM sanity beyond the cold start's two-word check: write and read back a pattern across the 8 MB.
 static int sdramTest(void)
@@ -68,7 +74,9 @@ static int sdramTest(void)
 
 int main(void)
 {
+#ifdef NETMICRO_BOOT_LOG
     BoardUart_Init(115200);
+#endif
     putStr("\r\nNetMicro nanoBooter, Tahoe-II\r\n");
     putReg("CSCR  ", CSCR);
     putReg("MPCTL0", MPCTL0);
@@ -78,7 +86,9 @@ int main(void)
     putReg("CS0U  ", CS0U);
     putReg("CS0L  ", CS0L);
     putReg("SDCTL0", SDCTL0);
-    putStr(sdramTest() == 0 ? "SDRAM test OK\r\n" : "SDRAM test FAILED\r\n");
+    int sdramOk = sdramTest();
+    putStr(sdramOk == 0 ? "SDRAM test OK\r\n" : "SDRAM test FAILED\r\n");
+    (void)sdramOk;
 
 #ifdef NETMICRO_BOOT_CLR
     // Image check: erased flash reads 0xFFFFFFFF; the nanoCLR vector 0 is a branch or ldr pc.
